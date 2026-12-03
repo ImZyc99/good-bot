@@ -1067,7 +1067,7 @@ function createVoice({ onTranscript = () => {}, onState = () => {}, onSpokenChun
       context: {type:'momo-voice-context', nonce}, timer:0};
     voicePeer = peer;
     peer.timer = setTimeout(() => {
-      if (voicePeer === peer) { updateVoiceState('error'); $('voice-dock-status').textContent = '语音服务未响应，请稍后重试。'; }
+      if (voicePeer === peer) { updateVoiceState('error'); showVoiceNotice('语音控件未能加载，请刷新此页后重试。'); }
     }, 6000);
   }
   window.addEventListener('message', async event => {
@@ -1178,6 +1178,7 @@ function createVoice({ onTranscript = () => {}, onState = () => {}, onSpokenChun
     if (!voiceEnabled) stopMediaWatching();
     $('mic-bubble').setAttribute('aria-pressed', String(voiceEnabled));
     $('mic-bubble').setAttribute('aria-label', voiceEnabled ? '关闭麦克风' : '开启麦克风');
+    showVoiceNotice(voiceEnabled ? '麦克风已开启，按住 BOT 说话。' : '麦克风已关闭。');
     ensureVoiceControls();
     if (voicePeer?.ready) voicePeer.target.postMessage({type:'momo-voice-enabled',nonce:voicePeer.nonce,enabled:voiceEnabled}, voicePeer.origin);
   });
@@ -1606,7 +1607,10 @@ function createVoice({ onTranscript = () => {}, onState = () => {}, onSpokenChun
   }, true);
   function finishDrag(event) {
     if (!trusted(event) || !launcherDrag || launcherDrag.id !== event.pointerId) return;
-    if (petPress && performance.now() - petPress.started >= 300) suppressDragClick = true;
+    if (petPress && performance.now() - petPress.started >= 300) {
+      suppressDragClick = true;
+      if(!launcherDrag.moved&&!voicePeer?.ready)showVoiceNotice('语音控件还没就绪，请刷新后重试。');
+    }
     if (launcherDrag.moved) {
       const box = root.getBoundingClientRect();
       moveLauncher(floatingSide === 'left' ? 8 : innerWidth - box.width - 8, box.top);

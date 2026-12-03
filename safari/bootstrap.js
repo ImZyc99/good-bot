@@ -27,7 +27,7 @@ async function configureGoodBotSafari({siteURL,voiceOrigin}) {
         const serialized=JSON.stringify(record);
         if(serialized!==last){await GM.setValue(key,record);last=serialized;}
         document.documentElement.dataset.goodBotSafari=validAccess(access)?'connected':'needs-access';
-        document.documentElement.dataset.goodBotSafariVersion='0.15.3';
+        document.documentElement.dataset.goodBotSafariVersion='0.15.4';
       }catch{document.documentElement.dataset.goodBotSafari='error';}
       finally{writing=false;}
     }
@@ -48,7 +48,7 @@ async function configureGoodBotSafari({siteURL,voiceOrigin}) {
     getStorageStatus:()=>({ok:true,unsavedCount:0,error:''}),
     subscribe:fn=>{subscribers.add(fn);return()=>subscribers.delete(fn);}
   });
-  window.GoodBotProduct=Object.freeze({settingsURL:site.href,voicePageURL:new URL('./voice/?v=0.15.3',site).href,getToken:()=>validAccess(access)?access.token:''});
+  window.GoodBotProduct=Object.freeze({settingsURL:site.href,voicePageURL:new URL('./voice/?v=0.15.4',site).href,getToken:()=>validAccess(access)?access.token:''});
   async function reloadProfile(){
     try{
       const next=await GM.getValue(key,null);if(next?.origin!==voiceOrigin)return;
