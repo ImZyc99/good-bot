@@ -99,6 +99,7 @@
     tellCaller('momo-voice-notice', {message, kind});
   }
   function failureNotice(message) {
+    if (/^轻点|麦克风已允许|当前网页禁止/.test(message)) return message;
     if (/麦克风权限|未获得麦克风/.test(message)) return '请允许麦克风后再试。';
     if (/没有找到可用麦克风|麦克风正在被占用|麦克风已断开|音频采集/.test(message)) return '麦克风暂时不可用，请检查后再试。';
     if (/口令|先连接语音/.test(message)) return '请先连接语音，再按住说话。';
@@ -317,6 +318,7 @@
     clearTimeout(session.timer);
     clearTimeout(session.pumpTimer);
     clearTimeout(session.contextTimer);
+    clearTimeout(session.captureTimer);
     if (session.turn) { session.turn.held = false; session.turn.cancelled = true; session.turn.queue = []; }
     if (session.processor) {
       session.processor.port.onmessage = null;
@@ -331,7 +333,13 @@
     }
     clearPlayback(session);
     session.output?.disconnect();
-    if (session.audio.state !== 'closed') session.audio.close().catch(() => {});
+    // A touch unlocks audio on release, not on pointerdown. Keep this unlocked
+    // context after an empty first hold so the next hold can actually capture.
+    const keepAudio=session.ptt && reason==='empty-release' && voiceEnabled && !document.hidden;
+    if(keepAudio && session.audio.state!=='closed'){
+      closePreparedAudio();
+      preparedAudio={audio:session.audio,error:null,resumed:Promise.resolve()};
+    } else if (session.audio.state !== 'closed') session.audio.close().catch(() => {});
     if (session.socket) {
       const socket = session.socket;
       socket.onopen = socket.onmessage = socket.onerror = socket.onclose = null;
@@ -346,7 +354,7 @@
     status.textContent = message;
     reportState(failed ? 'error' : 'idle');
     if (failed) reportNotice(failureNotice(message));
-    else if (reason === 'empty-release') reportNotice('没有录到声音，请按住说完再松手。', 'info');
+    else if (reason === 'empty-release') reportNotice('这次还没录到声音。请再按住，看到“收音中”后说话。', 'info');
   }
 
   function play(session, bytes) {
@@ -504,7 +512,12 @@
       call.audio.resume().catch(error => { if (call) status.textContent = failureText(error); });
       return;
     }
-    if (preparedAudio) return;
+    if (preparedAudio?.audio.state==='closed') preparedAudio=null;
+    if (preparedAudio) {
+      const prepared=preparedAudio;
+      prepared.resumed=prepared.audio.resume().catch(error=>{prepared.error=error;});
+      return;
+    }
     try {
       const audio = new AudioEngine({latencyHint:'interactive'});
       const prepared = {audio, error:null, resumed:null};
@@ -513,11 +526,12 @@
     } catch (error) { status.textContent = failureText(error); }
   }
   function pttState(session) {
-    if (session.turn?.held && session.stream) return 'listening';
+    if (session.turn?.held) return session.turn.captured ? 'listening' : 'connecting';
     if (session.playing.size) return 'speaking';
     return session.awaitingReply && !session.responseDone ? 'connecting' : 'idle';
   }
   function stopPttMic(session) {
+    clearTimeout(session.captureTimer);
     if (session.processor) {
       session.processor.port.onmessage = null;
       session.processor.onprocessorerror = null;
@@ -589,8 +603,7 @@
       if (call !== session || session.turn !== turn || !turn.held || turn.cancelled) {
         stream.getTracks().forEach(track => track.stop());
         if (localVoiceDebug) debugLastSession = debugSessionSnapshot(session);
-        if (session.finishReason === 'empty-release' && turn.releaseWithoutAudio &&
-            turn.cancelEpoch === cancellationEpoch && turn.gestureId === gestureSequence &&
+        if (['empty-release','gesture-cancelled'].includes(session.finishReason) && turn.gestureId === gestureSequence &&
             voiceEnabled && !document.hidden && !call) {
           reportNotice('麦克风已允许，再按住说话。', 'info');
         }
@@ -598,6 +611,15 @@
       }
       session.stream = stream;
       for (const track of stream.getAudioTracks()) track.onended = () => finish(session, '麦克风已断开。', true);
+      // getUserMedia can interrupt an already unlocked context on mobile.
+      // Resume after permission too, and never wait silently for audio startup.
+      let startupTimer;
+      try {
+        await Promise.race([
+          session.audio.resume(),
+          new Promise((_,reject)=>{startupTimer=setTimeout(()=>reject(new Error('轻点 BOT 一次启用声音，再按住说话。')),1800);})
+        ]);
+      } finally {clearTimeout(startupTimer);}
       await session.workletReady;
       if (call !== session || session.turn !== turn || !turn.held || turn.cancelled) {
         stream.getTracks().forEach(track => { track.onended = null; track.stop(); });
@@ -609,6 +631,12 @@
       session.processor.port.onmessage = ({data}) => {
         if (call !== session || session.turn !== turn || !turn.held || turn.cancelled) return;
         if (!(data instanceof ArrayBuffer) || data.byteLength !== 640) { finish(session, '音频采集格式异常。', true); return; }
+        turn.captured=(turn.captured||0)+1;
+        if(turn.captured===1){
+          clearTimeout(session.captureTimer);
+          reportState('listening');
+          reportNotice('收音中，松手发送。','info');
+        }
         debugCapture(session, data);
         if (turn.queue.length >= 1000) { finish(session, '连接较慢，请松手后重新说话。', true); return; }
         turn.queue.push(data);
@@ -617,7 +645,10 @@
       session.silent = session.audio.createGain(); session.silent.gain.value = 0;
       session.source.connect(session.processor).connect(session.silent).connect(session.audio.destination);
       document.body.classList.add('live');
-      reportState('listening');
+      session.captureTimer=setTimeout(()=>{
+        if(call===session&&session.turn===turn&&turn.held&&!turn.captured)
+          finish(session,'麦克风已允许，但没有收到音频。请轻点 BOT 后再按住。',true);
+      },1800);
     } catch (error) {
       if (localVoiceDebug && session.voiceCounters.micState === 'requesting') {
         session.voiceCounters.micState = 'rejected';
@@ -713,7 +744,8 @@
     } catch (error) { if (call === session) finish(session, failureText(error), true); }
   }
   function beginPttHold(gesture) {
-    if (!voiceEnabled || padGesture !== gesture) return;
+    if(padGesture !== gesture)return;
+    if(!voiceEnabled){reportNotice('麦克风已关闭，请点旁边的麦克风图标开启。','info');return;}
     cancelMediaJob();
     const token = tokenInput.value.trim() || retainedToken;
     const unavailable = problem();
@@ -753,6 +785,7 @@
     const turn = {gestureId:gesture.id,cancelEpoch:cancellationEpoch,held:true,cancelled:false,captureDone:false,queue:[],started:false,sent:0,endSent:false,contextReady:false,contextRequestId:gesture.id};
     if (localVoiceDebug) { session.voiceCounters = newVoiceCounters(); debugFailure = ''; }
     session.turn = turn; gesture.session = session; gesture.turn = turn;
+    reportNotice('正在开启麦克风…','info');
     acquirePttMic(session, turn);
     const pagePromise = freshContext().then(enrichContext);
     if (newSession) connectPttSession(session, token, pagePromise);
@@ -779,7 +812,7 @@
     if (!session || call !== session || session.turn !== turn) return;
     turn.held = false; turn.captureDone = true;
     stopPttMic(session);
-    if (cancelled) { turn.cancelled = true; finish(session, '已取消。'); return; }
+    if (cancelled) { turn.cancelled = true; finish(session, '已取消。',false,'gesture-cancelled'); return; }
     if (!turn.started && !turn.queue.length) { turn.releaseWithoutAudio = true; finish(session, '未收到语音，请重新按住说话。', false, 'empty-release'); return; }
     session.awaitingReply = true;
     pumpPttAudio(session);
@@ -804,7 +837,7 @@
       pointerType:key ? 'keyboard' : event.pointerType,sx:event.screenX || 0,sy:event.screenY || 0,
       dx:0,dy:0,held:false,moved:false,timer:0};
     padGesture = gesture;
-    if (!key) pad.setPointerCapture(event.pointerId);
+    if (!key) {try{pad.setPointerCapture(event.pointerId);}catch{}}
     preparePttAudio();
     emitPadGesture('down',gesture);
     gesture.timer = setTimeout(() => {
@@ -819,8 +852,15 @@
     if (event && !event.isTrusted) return;
     padGesture = null; clearTimeout(gesture.timer);
     lastPadActivation = performance.now();
+    // Touch pointerup is an activation-triggering event. Do this before ending
+    // an empty turn and retain the result across the next press.
+    if(!cancelled&&!gesture.moved){
+      const audio=call?.audio;
+      if(audio)audio.resume().catch(()=>{});
+      else preparePttAudio();
+    }
     releasePttHold(gesture, cancelled);
-    closePreparedAudio();
+    if(cancelled||gesture.moved)closePreparedAudio();
     emitPadGesture(cancelled ? 'cancel' : 'up',gesture);
     if (!cancelled && !gesture.held && !gesture.moved) emitPadGesture('tap',gesture);
     if (gesture.pointerId !== null && pad.hasPointerCapture(gesture.pointerId)) pad.releasePointerCapture(gesture.pointerId);
@@ -835,7 +875,7 @@
       if (!event.isTrusted || !gesture || gesture.pointerId !== event.pointerId || gesture.held) return;
       gesture.dx = event.screenX - gesture.sx; gesture.dy = event.screenY - gesture.sy;
       if (!Number.isFinite(gesture.dx) || !Number.isFinite(gesture.dy)) return;
-      gesture.moved ||= Math.abs(gesture.dx) + Math.abs(gesture.dy) > 8;
+      gesture.moved ||= Math.hypot(gesture.dx,gesture.dy) > (gesture.pointerType==='touch'?12:8);
       if (gesture.moved) { clearTimeout(gesture.timer); emitPadGesture('move',gesture); }
       event.preventDefault(); event.stopPropagation();
     });
@@ -843,6 +883,11 @@
     pad.addEventListener('pointercancel', event => { if (padGesture?.pointerId === event.pointerId) endPadGesture(event,true); });
     pad.addEventListener('lostpointercapture', event => { if (padGesture?.pointerId === event.pointerId) endPadGesture(event,true); });
     pad.addEventListener('contextmenu', event => event.preventDefault());
+    pad.addEventListener('touchend',event=>{
+      if(!event.isTrusted||document.hidden||!voiceEnabled)return;
+      if(call?.audio)call.audio.resume().catch(()=>{});
+      else preparePttAudio();
+    },{passive:true});
     pad.addEventListener('keydown', event => {
       if (!event.isTrusted) return;
       if (event.key === 'Escape') { cancelPadGesture(); tellCaller('momo-pet-dismiss'); event.preventDefault(); return; }
