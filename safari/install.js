@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
-  const version='0.15.4';
+  const version='0.15.5';
   const $=id=>document.getElementById(id);
   const began=Date.now();
   const wrongBrowser=/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent);
