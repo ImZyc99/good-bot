@@ -4,8 +4,11 @@ import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
 const source=await readFile(new URL('../voice/studio.js',import.meta.url),'utf8');
 const flush=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
-function harness({deferMic=false}={}){
- const h={now:0,active:false,audios:[],processors:[],streams:[],messages:[],sent:[],micRequests:0};
+function harness({deferMic=false,audioSession="supported"}={}){
+ const h={now:0,active:false,audios:[],processors:[],streams:[],messages:[],sent:[],micRequests:0,sockets:[],sounds:[],routeEvents:[],grants:[]};
+ let audioMode="auto";
+ const liveTracks=()=>h.streams.filter(stream=>stream.granted).flatMap(stream=>stream.getAudioTracks()).filter(track=>track.readyState==="live").map(track=>track.id);
+ h.audioMode=()=>audioMode;
  const timers=new Map();let timerID=0;
  const later=(fn,ms=0)=>{timers.set(++timerID,{fn,at:h.now+ms});return timerID;};
  h.advance=async ms=>{const end=h.now+ms;while(true){const item=[...timers].filter(([,v])=>v.at<=end).sort((a,b)=>a[1].at-b[1].at)[0];if(!item)break;timers.delete(item[0]);h.now=item[1].at;item[1].fn();await flush();}h.now=end;await flush();};
@@ -24,16 +27,32 @@ function harness({deferMic=false}={}){
   resume(){if(h.active||this.unlocked){this.unlocked=true;this.state='running';this.waiters.splice(0).forEach(r=>r());return Promise.resolve();}return new Promise(r=>this.waiters.push(r));}
   close(){this.state='closed';this.waiters.splice(0).forEach(r=>r());return Promise.resolve();}
   createGain(){return node();}createMediaStreamSource(){return node();}
+  get currentTime(){return h.now/1000;}
+  createBuffer(channels,frames,rate){const data=new Float32Array(frames);return{duration:frames/rate,getChannelData:()=>data};}
+  createBufferSource(){const sound={...node(),started:false,ended:false,stopped:false,
+    start(){this.started=true;h.routeEvents.push({type:'play-start',mode:audioMode,liveTracks:liveTracks()});},
+    stop(){this.stopped=true;},
+    end(){if(this.ended||this.stopped)return;this.ended=true;this.onended?.();}
+   };h.sounds.push(sound);return sound;}
  }
  class Worklet{constructor(){this.port={close(){}};h.processors.push(this);}connect(target){return target;}disconnect(){}}
  class Socket{
-  static OPEN=1;constructor(){this.readyState=1;this.bufferedAmount=0;queueMicrotask(()=>this.onopen?.());}
-  send(data){h.sent.push(data);if(typeof data==='string'&&JSON.parse(data).type==='start')queueMicrotask(()=>this.onmessage?.({data:JSON.stringify({type:'ready'})}));}
+  static OPEN=1;constructor(){this.readyState=1;this.bufferedAmount=0;h.sockets.push(this);queueMicrotask(()=>this.onopen?.());}
+  send(data){h.sent.push(data);if(typeof data!=='string')return;const message=JSON.parse(data);if(message.type==='start')queueMicrotask(()=>this.onmessage?.({data:JSON.stringify({type:'ready'})}));if(message.type==='context-update')queueMicrotask(()=>this.onmessage?.({data:JSON.stringify({type:'context-updated',requestId:message.requestId})}));}
   close(){this.readyState=3;}
  }
  window.AudioContext=AudioContext;window.AudioWorkletNode=Worklet;
- let grantMic;h.grant=()=>grantMic?.();
- const navigator={mediaDevices:{getUserMedia(){h.micRequests++;const track={readyState:'live',stop(){this.readyState='ended';}};const stream={getTracks:()=>[track],getAudioTracks:()=>[track]};h.streams.push(stream);return deferMic?new Promise(resolve=>{grantMic=()=>resolve(stream);}):Promise.resolve(stream);}}};
+ h.grant=(index=h.grants.length-1)=>h.grants[index]?.();
+ const navigator={mediaDevices:{getUserMedia(){
+  const id=++h.micRequests;h.routeEvents.push({type:'mic-request',mode:audioMode,id});
+  const track={id,readyState:'live',stop(){if(this.readyState==='ended')return;this.readyState='ended';h.routeEvents.push({type:'track-stop',mode:audioMode,id});}};
+  const stream={granted:!deferMic,getTracks:()=>[track],getAudioTracks:()=>[track]};h.streams.push(stream);
+  return deferMic?new Promise(resolve=>{h.grants.push(()=>{stream.granted=true;resolve(stream);});}):Promise.resolve(stream);
+ }}};
+ if(audioSession!=='missing')navigator.audioSession={get type(){return audioMode;},set type(value){
+  h.routeEvents.push({type:'audio-mode',mode:value,liveTracks:liveTracks(),rejected:audioSession==='throws'});
+  if(audioSession==='throws')throw new Error('AudioSession unavailable');audioMode=value;
+ }};
  h.context=vm.createContext({window,document,navigator,location:new URL(origin+'/voice/?compact=1&satellite=1&ptt=1#'+nonce),URL,URLSearchParams,DOMException,AudioWorkletNode:Worklet,WebSocket:Socket,ResizeObserver:class{observe(){}},setTimeout:later,clearTimeout:id=>timers.delete(id),performance:{now:()=>h.now}});
  el('trial-token').value='test-trial-token-0123456789';
  vm.runInContext(source,h.context);
@@ -43,6 +62,10 @@ function harness({deferMic=false}={}){
  h.state=()=>document.documentElement.dataset.voiceState;
  h.notices=()=>h.messages.filter(m=>m.type==='momo-voice-notice').map(m=>m.message);
  h.blur=async()=>{window.emit('blur');await flush();};
+ h.hide=async()=>{document.hidden=true;document.emit('visibilitychange');await flush();};
+ h.receive=async message=>{h.sockets.at(-1).onmessage?.({data:JSON.stringify(message)});await flush();};
+ h.reply=async(bytes=4800)=>{h.sockets.at(-1).onmessage?.({data:vm.runInContext(`new ArrayBuffer(${bytes})`,h.context)});await flush();};
+ h.endReply=async(index=0)=>{h.sounds[index].end();await flush();};
  return h;
 }
 test('touch tap unlocks audio without opening microphone; next hold captures and sends',async()=>{
@@ -82,4 +105,66 @@ test('no audio frames produces an actionable error and releases the microphone',
 test('a muted pet explains why holding does not record',async()=>{
  const h=harness();await flush();h.message({type:'momo-voice-enabled',enabled:false});await h.pointer('pointerdown');await h.advance(300);
  assert.equal(h.micRequests,0);assert.ok(h.notices().some(n=>n.includes('麦克风已关闭')));
+});
+
+// AudioSession expresses recording/playback intent; these tests cannot assert
+// the physical speaker route chosen by iOS or override a connected headset.
+async function unlockedHold(h){
+ await flush();await h.pointer('pointerdown');await h.pointer('pointerup');
+ await h.pointer('pointerdown');await h.advance(300);
+}
+async function sentTurn(h){
+ await unlockedHold(h);await h.frame();await h.pointer('pointerup');await h.advance(50);
+}
+test('release stops every microphone track before playback mode and the first reply',async()=>{
+ const h=harness();await unlockedHold(h);assert.equal(h.audioMode(),'play-and-record');
+ await h.frame();await h.reply();assert.equal(h.sounds.length,0,'reply received during a hold must wait');
+ await h.pointer('pointerup');await h.advance(50);
+ const stopped=h.routeEvents.findIndex(event=>event.type==='track-stop');
+ const playback=h.routeEvents.findIndex(event=>event.type==='audio-mode'&&event.mode==='playback');
+ const firstSound=h.routeEvents.find(event=>event.type==='play-start');
+ assert.ok(stopped>=0&&playback>stopped,'playback routing starts only after the microphone is stopped');
+ assert.deepEqual(h.routeEvents[playback].liveTracks,[]);
+ assert.equal(firstSound?.mode,'playback');assert.deepEqual(firstSound.liveTracks,[]);
+ assert.equal(h.audios.length,1,'preserve the unlocked AudioContext');
+});
+test('response-done keeps playback until the last scheduled audio chunk ends',async()=>{
+ const h=harness();await sentTurn(h);await h.reply();await h.reply();await h.receive({type:'response-done'});
+ assert.equal(h.sounds.length,2);assert.equal(h.audioMode(),'playback');
+ await h.endReply(0);assert.equal(h.audioMode(),'playback','the second chunk is still audible');
+ await h.endReply(1);assert.equal(h.audioMode(),'auto');
+});
+test('a new hold leaves playback before acquiring the microphone again',async()=>{
+ const h=harness();await sentTurn(h);await h.reply();assert.equal(h.audioMode(),'playback');
+ await h.pointer('pointerdown');await h.advance(300);
+ const requests=h.routeEvents.filter(event=>event.type==='mic-request');
+ assert.equal(requests.length,2);assert.equal(requests[1].mode,'auto');
+ assert.equal(h.audioMode(),'play-and-record');assert.equal(h.audios.length,1);
+ await h.frame();assert.equal(h.state(),'listening');
+});
+test('a stale microphone permission result cannot change the active turn audio mode',async()=>{
+ const h=harness({deferMic:true});await unlockedHold(h);assert.equal(h.micRequests,1);
+ await h.pointer('pointerup');
+ await h.pointer('pointerdown');await h.advance(300);assert.equal(h.micRequests,2);
+ h.grant(1);await flush();assert.equal(h.audioMode(),'play-and-record');
+ h.grant(0);await flush();
+ assert.equal(h.streams[0].getAudioTracks()[0].readyState,'ended');
+ assert.equal(h.streams[1].getAudioTracks()[0].readyState,'live');
+ assert.equal(h.audioMode(),'play-and-record');await h.frame();assert.equal(h.state(),'listening');
+});
+test('cancelling a held recording restores automatic audio routing',async()=>{
+ const h=harness();await unlockedHold(h);await h.frame();assert.equal(h.audioMode(),'play-and-record');
+ await h.pointer('pointercancel');
+ assert.equal(h.audioMode(),'auto');assert.equal(h.streams[0].getAudioTracks()[0].readyState,'ended');
+});
+test('hiding the page stops a reply and restores automatic audio routing',async()=>{
+ const h=harness();await sentTurn(h);await h.reply();assert.equal(h.audioMode(),'playback');
+ await h.hide();assert.equal(h.audioMode(),'auto');assert.equal(h.sounds[0].stopped,true);
+});
+for(const audioSession of ['missing','throws'])test(`recording and reply still work when AudioSession is ${audioSession}`,async()=>{
+ const h=harness({audioSession});await sentTurn(h);await h.reply();
+ assert.ok(h.sent.some(value=>typeof value==='string'&&JSON.parse(value).type==='input-end'));
+ assert.equal(h.sounds.length,1);assert.equal(h.state(),'speaking');
+ await h.receive({type:'response-done'});await h.endReply();assert.equal(h.state(),'idle');
+ assert.equal(h.streams[0].getAudioTracks()[0].readyState,'ended');
 });

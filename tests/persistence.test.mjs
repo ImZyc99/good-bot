@@ -41,7 +41,7 @@ test('Safari setup page syncs access without injecting the pet over installation
  const {c}=scope({url:siteURL+'safari/',local,gm});vm.runInContext(bootstrap,c);
  assert.equal(await c.configureGoodBotSafari({siteURL,voiceOrigin}),false);
  assert.equal(c.document.documentElement.dataset.goodBotSafari,'connected');
- assert.equal(c.document.documentElement.dataset.goodBotSafariVersion,'0.15.5');
+ assert.equal(c.document.documentElement.dataset.goodBotSafariVersion,'0.15.6');
  assert.ok(gm.get('good-bot-safari-profile-v1').access);
 });
 test('another project on the same Pages domain cannot overwrite extension access',async()=>{

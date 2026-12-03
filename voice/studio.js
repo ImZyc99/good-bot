@@ -39,6 +39,19 @@
   let voiceEnabled = true, padGesture = null, gestureSequence = 0, lastPadActivation = 0;
   let preparedAudio = null, cancellationEpoch = 0;
   const AudioEngine = window.AudioContext || window.webkitAudioContext;
+  function syncAudioSession() {
+    // iOS can retain its recording route after the microphone tracks stop.
+    // Describe the current task; the OS still chooses speakers or headphones.
+    const capturing = call && (!call.ptt || call.turn?.held);
+    const liveMic = call?.stream?.getAudioTracks().some(track => track.readyState === 'live');
+    const replying = call?.ptt && ((call.awaitingReply && !call.responseDone) ||
+      call.playing.size || call.replyQueue.length);
+    const type = capturing ? (liveMic ? 'play-and-record' : 'auto') : replying ? 'playback' : 'auto';
+    try {
+      const session = navigator.audioSession;
+      if (session && session.type !== type) session.type = type;
+    } catch {} // Unsupported browsers retain their normal audio behavior.
+  }
   const clip = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
   const stateStore = window.GoodBotState;
   const states = new Set(['idle', 'connecting', 'listening', 'speaking', 'error']);
@@ -340,6 +353,7 @@
       closePreparedAudio();
       preparedAudio={audio:session.audio,error:null,resumed:Promise.resolve()};
     } else if (session.audio.state !== 'closed') session.audio.close().catch(() => {});
+    syncAudioSession();
     if (session.socket) {
       const socket = session.socket;
       socket.onopen = socket.onmessage = socket.onerror = socket.onclose = null;
@@ -374,23 +388,27 @@
     node.onended = () => {
       if (localVoiceDebug && session.voiceCounters) session.voiceCounters.playbackEnded++;
       session.playing.delete(node); node.disconnect();
+      syncAudioSession();
       if (call === session && !session.playing.size) reportState(session.ptt ? pttState(session) : session.stream ? 'listening' : 'connecting');
     };
     const startAt = Math.max(session.nextSound, audio.currentTime + .018);
+    session.playing.add(node);
+    syncAudioSession();
     node.start(startAt);
     if (localVoiceDebug && session.voiceCounters) session.voiceCounters.playbackScheduled++;
-    session.playing.add(node);
     session.nextSound = startAt + sound.duration;
     reportState('speaking');
   }
 
   async function attachMic(session) {
+    syncAudioSession();
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: {channelCount: 1, echoCancellation: true, noiseSuppression: true},
       video: false
     });
-    if (call !== session) { stream.getTracks().forEach(track => track.stop()); return; }
+    if (call !== session) { stream.getTracks().forEach(track => track.stop()); syncAudioSession(); return; }
     session.stream = stream;
+    syncAudioSession();
     for (const track of stream.getAudioTracks()) {
       track.onended = () => finish(session, '麦克风已断开。', true);
     }
@@ -598,10 +616,12 @@
     try {
       // Permission is requested only after the hold threshold. Releasing while
       // the permission sheet is open invalidates this turn before it can record.
+      syncAudioSession();
       stream = await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true},video:false});
       if (localVoiceDebug) session.voiceCounters.micState = 'granted';
       if (call !== session || session.turn !== turn || !turn.held || turn.cancelled) {
         stream.getTracks().forEach(track => track.stop());
+        syncAudioSession();
         if (localVoiceDebug) debugLastSession = debugSessionSnapshot(session);
         if (['empty-release','gesture-cancelled'].includes(session.finishReason) && turn.gestureId === gestureSequence &&
             voiceEnabled && !document.hidden && !call) {
@@ -610,6 +630,7 @@
         return;
       }
       session.stream = stream;
+      syncAudioSession();
       for (const track of stream.getAudioTracks()) track.onended = () => finish(session, '麦克风已断开。', true);
       // getUserMedia can interrupt an already unlocked context on mobile.
       // Resume after permission too, and never wait silently for audio startup.
@@ -623,6 +644,7 @@
       await session.workletReady;
       if (call !== session || session.turn !== turn || !turn.held || turn.cancelled) {
         stream.getTracks().forEach(track => { track.onended = null; track.stop(); });
+        syncAudioSession();
         return;
       }
       session.source = session.audio.createMediaStreamSource(stream);
@@ -655,6 +677,7 @@
         session.voiceCounters.micError = ['NotAllowedError','SecurityError','NotFoundError','NotReadableError','AbortError','InvalidStateError'].includes(error?.name) ? error.name : 'Error';
       }
       stream?.getTracks().forEach(track => { track.onended = null; track.stop(); });
+      syncAudioSession();
       if (localVoiceDebug && call !== session) debugLastSession = debugSessionSnapshot(session);
       if (call === session && session.turn === turn && turn.held) finish(session, failureText(error), true);
     }
@@ -732,6 +755,7 @@
               reportState(pttState(session));
             } else if (message.type === 'response-done') {
               session.responseDone = true;
+              syncAudioSession();
               if (!session.playing.size && !session.turn?.held) reportState(pttState(session));
             } else if (message.type === 'error') {
               const messageText = clip(message.message,200) || '语音服务暂不可用。';
@@ -815,6 +839,12 @@
     if (cancelled) { turn.cancelled = true; finish(session, '已取消。',false,'gesture-cancelled'); return; }
     if (!turn.started && !turn.queue.length) { turn.releaseWithoutAudio = true; finish(session, '未收到语音，请重新按住说话。', false, 'empty-release'); return; }
     session.awaitingReply = true;
+    // Tracks are already stopped. Switch category before queued/live PCM plays,
+    // and resume the same unlocked context within the release gesture.
+    syncAudioSession();
+    session.audio.resume().catch(error => {
+      if (call === session) finish(session, failureText(error), true);
+    });
     pumpPttAudio(session);
     flushPttReply(session);
     reportState(pttState(session));
