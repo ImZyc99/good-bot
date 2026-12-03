@@ -61,3 +61,6 @@ output{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
 @media(min-width:700px){.settings-shell{padding-top:54px}}
 @media(max-width:360px){.settings-shell{padding-left:18px;padding-right:18px}.preference{padding-left:16px;padding-right:16px}.color-preference{align-items:flex-start;flex-direction:column;gap:3px}.color-options{align-self:flex-end;margin-right:-5px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}}
+
+.save-settings{display:block;width:100%;min-height:48px;margin-top:22px;border:1px solid #202020;border-radius:15px;background:#202020;color:#fff;font-size:15px;font-weight:600}.save-settings:active{background:#444}
+.install-link{display:block;text-align:center;color:#555;font-size:13px;margin-top:18px;text-underline-offset:4px}

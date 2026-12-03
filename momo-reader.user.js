@@ -1185,7 +1185,7 @@ function createVoice({ onTranscript = () => {}, onState = () => {}, onSpokenChun
   $('settings-toggle').addEventListener('click', event => {
     if (!trusted(event)) return;
     const origin = voiceOrigin();
-    if(window.GoodBotProduct?.settingsURL){window.scrollTo({top:0,behavior:'smooth'});document.getElementById('name-input')?.focus({preventScroll:true});}
+    if(window.GoodBotProduct?.settingsURL){const settings=new URL(window.GoodBotProduct.settingsURL);if(location.origin===settings.origin&&location.pathname===settings.pathname){window.scrollTo({top:0,behavior:'smooth'});document.getElementById('name-input')?.focus({preventScroll:true});}else window.open(settings.href,'_blank','noopener,noreferrer');}
     else if (origin) window.open(origin + '/', '_blank', 'noopener,noreferrer');
   });
   // Keep the voice controls fitted to this compact bubble.
