@@ -115,9 +115,17 @@
     if (/^轻点|麦克风已允许|当前网页禁止/.test(message)) return message;
     if (/麦克风权限|未获得麦克风/.test(message)) return '请允许麦克风后再试。';
     if (/没有找到可用麦克风|麦克风正在被占用|麦克风已断开|音频采集/.test(message)) return '麦克风暂时不可用，请检查后再试。';
-    if (/口令|先连接语音/.test(message)) return '请先连接语音，再按住说话。';
-    if (/限流|额度|权限、额度|请求过多|语音服务拒绝/.test(message)) return '语音服务暂时不可用，请稍后再试。';
-    return '连接没成功，请再按住试一次。';
+    if (/未收到当前网页内容|读取当前内容超时|阅读资料更新超时/.test(message)) return '没有读到这页内容，请刷新网页后再试（V101）。';
+    if (/语音采集组件加载失败/.test(message)) return '语音采集组件加载失败，请刷新网页后再试（V102）。';
+    if (/声音启动超时|语音准备超时/.test(message)) return '声音尚未启动，请轻点 BOT 再按住说话（V103）。';
+    if (/口令|先连接语音|尚未激活/.test(message)) return '语音授权已失效，请重新打开完整测试链接（V301）。';
+    if (/密钥无效|验证失败|尚未获授权|403|配置/.test(message)) return '语音服务配置异常，请联系发布者修复（V302）。';
+    if (/限流|额度|权限、额度|请求过多|语音服务拒绝/.test(message)) return '语音服务繁忙或额度不足，请稍后再试（V303）。';
+    if (/语音网络连接超时/.test(message)) return '连接语音服务器超时，请检查网络（V202）。';
+    if (/语音服务准备超时|语音连接超时|连接等待超时/.test(message)) return '服务器未能准备好语音，请稍后再试（V203）。';
+    if (/连接|网络/.test(message)) return '语音连接已中断，请检查网络后重试（V201）。';
+    if (/没有听清/.test(message)) return '没有听清这句话，请再按住说一次。';
+    return '语音启动失败，请刷新网页后再试（V199）。';
   }
   function reportState(state, force = false) {
     if (!states.has(state) || (!force && voiceState === state)) return;
@@ -690,6 +698,9 @@
     try {
       const [page] = await Promise.all([pagePromise, session.workletReady]);
       if (call !== session) return;
+      // The preparation deadline ends here. Network and provider readiness
+      // have separate budgets; a slow open must not consume the ready budget.
+      clearTimeout(session.timer); session.timer = 0;
       session.contextIdentity = contextIdentity(page);
       const url = new URL('/realtime', apiOrigin);
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -721,9 +732,15 @@
             startAttempt();
           } else finish(session, message, true);
         }
-        session.connectTimer = setTimeout(() => connectionFailed('语音连接超时，请稍后重试。'), attempt === 1 ? 5000 : 12000);
+        session.connectTimer = setTimeout(() => connectionFailed('语音网络连接超时。'), 12000);
         socket.onopen = () => {
-          if (current()) socket.send(JSON.stringify({type:'start',mode:'push-to-talk',token,botName:session.botName,...page}));
+          if (!current()) return;
+          clearTimeout(session.connectTimer);
+          // The gateway allows 15s for the provider and 10s for page context.
+          // Never tear down an open, healthy connection after only 5 seconds.
+          session.connectTimer = setTimeout(() => connectionFailed('语音服务准备超时。'), 28000);
+          try { socket.send(JSON.stringify({type:'start',mode:'push-to-talk',token,botName:session.botName,...page})); }
+          catch { connectionFailed('连接语音服务失败，请稍后重试。'); }
         };
         socket.onerror = () => connectionFailed('连接语音服务失败，请稍后重试。');
         socket.onclose = () => connectionFailed('语音连接已关闭。');
@@ -783,7 +800,7 @@
       reportNotice(status.textContent);
       return;
     }
-    if (!contextReceived && expectsContext) { status.textContent = '正在连接，请重新按住说话。'; reportState('error'); reportNotice('连接没成功，请再按住试一次。'); return; }
+    if (!contextReceived && expectsContext) { status.textContent = '正在连接，请重新按住说话。'; reportState('error'); reportNotice('正在读取这页内容，请稍后再按住说话（V101）。'); return; }
     let session = call;
     let newSession = false;
     if (session && (!session.ptt || (session.turn && !session.turn.endSent))) {
@@ -801,10 +818,10 @@
       session.workletReady = prepared.resumed.then(() => {
         if (prepared.error) throw prepared.error;
         if (!audio.audioWorklet) throw new Error('当前浏览器无法采集实时语音。');
-        return audio.audioWorklet.addModule('./capture.js');
+        return audio.audioWorklet.addModule('./capture.js').catch(() => { throw new Error('语音采集组件加载失败。'); });
       });
       // Both connect and acquisition await this promise and handle its rejection.
-      session.timer = setTimeout(() => finish(session, '连接超时，请稍后重试。', true), 30000);
+      session.timer = setTimeout(() => finish(session, '语音准备超时。', true), 12000);
       setCallingUI(true); reportState('connecting');
     }
     clearPlayback(session);
@@ -827,7 +844,6 @@
           previous.onopen=previous.onmessage=previous.onerror=previous.onclose=null;
           try {previous.send(JSON.stringify({type:'stop'}));previous.close();}catch{}
           session.ready=false;session.connectAttempt=0;
-          session.timer=setTimeout(()=>finish(session,'连接超时，请重新说话。',true),20000);
           connectPttSession(session,token,Promise.resolve(page));
           return;
         }
