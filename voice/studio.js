@@ -818,6 +818,7 @@
     pumpPttAudio(session);
     flushPttReply(session);
     reportState(pttState(session));
+    if(call===session)reportNotice('正在回复…','info');
   }
   function emitPadGesture(phase, gesture) {
     if (localVoiceDebug) {
