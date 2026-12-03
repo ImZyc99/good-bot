@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         good bot
 // @namespace    https://imzyc99.github.io/good-bot/
-// @version      0.15.2
+// @version      0.15.3
 // @description  轻点菜单，按住说话，在授权的网站上陪你阅读。
 // @match        https://*/*
 // @noframes
@@ -26,7 +26,8 @@ async function configureGoodBotSafari({siteURL,voiceOrigin}) {
     return p;
   };
   const validAccess=value=>value?.origin===voiceOrigin&&value.expiresAt>Date.now()&&/^[A-Za-z0-9._~-]{24,256}$/.test(value.token||'');
-  if(location.origin===site.origin&&location.pathname===site.pathname){
+  const setupPath=new URL('./safari/',site).pathname;
+  if(location.origin===site.origin&&[site.pathname,setupPath,setupPath+'index.html'].includes(location.pathname)){
     // Only the trusted settings origin can update extension credentials/settings.
     // Other websites never receive or write these values through DOM messages.
     let writing=false,last='';
@@ -39,6 +40,7 @@ async function configureGoodBotSafari({siteURL,voiceOrigin}) {
         const serialized=JSON.stringify(record);
         if(serialized!==last){await GM.setValue(key,record);last=serialized;}
         document.documentElement.dataset.goodBotSafari=validAccess(access)?'connected':'needs-access';
+        document.documentElement.dataset.goodBotSafariVersion='0.15.3';
       }catch{document.documentElement.dataset.goodBotSafari='error';}
       finally{writing=false;}
     }
@@ -59,7 +61,7 @@ async function configureGoodBotSafari({siteURL,voiceOrigin}) {
     getStorageStatus:()=>({ok:true,unsavedCount:0,error:''}),
     subscribe:fn=>{subscribers.add(fn);return()=>subscribers.delete(fn);}
   });
-  window.GoodBotProduct=Object.freeze({settingsURL:site.href,voicePageURL:new URL('./voice/?v=0.15.2',site).href,getToken:()=>validAccess(access)?access.token:''});
+  window.GoodBotProduct=Object.freeze({settingsURL:site.href,voicePageURL:new URL('./voice/?v=0.15.3',site).href,getToken:()=>validAccess(access)?access.token:''});
   async function reloadProfile(){
     try{
       const next=await GM.getValue(key,null);if(next?.origin!==voiceOrigin)return;
