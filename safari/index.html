@@ -1,1 +1,25 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="no-referrer"><title>在其他网页使用 · good bot</title><link rel="stylesheet" href="../home/home.css"><style>h1{font-size:27px}p,li{font-size:15px;line-height:1.9;color:#555}ol{padding-left:24px}li{margin:22px 0}a{color:#202020;text-underline-offset:4px}.action{display:block;padding:13px 18px;text-align:center;border-radius:14px;background:#202020;color:#fff;text-decoration:none;margin:14px 0}.note{font-size:13px;border-top:1px solid #eee;padding-top:18px}strong{color:#202020}</style></head><body><main class="settings-shell"><header><a class="brand" href="../">good bot</a></header><h1>跨网页功能尚未验收</h1><p>iPhone 请在 <strong>Safari</strong> 完成下面的安装。Chrome 中打开主页或添加到主屏幕，都不会让 BOT 出现在其他网站。</p><ol><li>安装并打开 <a href="https://apps.apple.com/app/userscripts/id1463298887" target="_blank" rel="noopener noreferrer">Userscripts</a>。这是用来运行 BOT 的 Safari 扩展。</li><li>在 iPhone 的 Safari 扩展设置中启用 Userscripts，并允许它在你要阅读的网站上运行。</li><li>打开下面的脚本链接，再从 Safari 的扩展菜单打开 Userscripts，选择安装。<a class="action" href="../good-bot-safari.user.js">打开 BOT 安装脚本</a></li><li><strong>用 Safari 打开收到的完整测试链接。</strong>改好名字、颜色后点击“保存设置”，停留一秒，让设置和试用权限同步到扩展。</li><li>仍然使用 Safari，打开另一篇文章并允许扩展运行。检查 BOT 是否出现在页面边上，再测试按住提问。当前版本尚未通过 iPhone 真机验收。</li></ol><p class="note">跨网页测试版：连接授权和设置通过扩展共享。此版本仍需要 iPhone 真机验证；部分网站会限制外部语音窗口或媒体读取。换页会结束当前录音，新页面可以重新按住说话。后端暂时运行在你的电脑上，需要保持开机联网。</p><p class="note">安装方法依据 <a href="https://github.com/quoid/userscripts#usage" target="_blank" rel="noopener noreferrer">Userscripts 官方说明</a>。无需自行给 BOT 办理签名。</p></main></body></html>
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="no-referrer">
+<title>Safari 安装 · good bot</title><link rel="stylesheet" href="../home/home.css">
+<style>h1{font-size:27px}h2{font-size:18px;margin-top:28px}p,li{font-size:14px;line-height:1.8;color:#555}ol{padding-left:23px}li{margin:18px 0}a{color:#202020;text-underline-offset:4px}.action{display:block;padding:13px 18px;text-align:center;border-radius:14px;background:#202020;color:#fff;text-decoration:none;margin:12px 0}.action[aria-disabled="true"]{background:#e5e5e5;color:#666}.note{font-size:12px;border-top:1px solid #eee;padding-top:18px}strong{color:#202020}.connection{padding:16px;border:1px solid #ddd;border-radius:16px;margin:20px 0}.connection p{margin:6px 0}.connection strong{font-size:14px}#browser-note:empty,#save-status:empty{display:none}#browser-note{border-left:3px solid #222;padding-left:12px}button{font:inherit;background:white;color:#222;border:1px solid #ccc;border-radius:10px;padding:8px 12px;margin-top:8px}</style>
+<script src="../product-config.js" defer></script><script src="../home/product.js" defer></script><script src="install.js" defer></script>
+</head><body><main class="settings-shell">
+<header><a class="brand" href="../">good bot</a></header>
+<h1>先在 Safari 跑通一篇文章</h1>
+<p>安装一次扩展，让 BOT 出现在你正在阅读的网站里。无需给 BOT 办签名。</p><p id="browser-note"></p>
+<ol>
+<li><a href="https://apps.apple.com/app/userscripts/id1463298887" target="_blank" rel="noopener noreferrer">安装 Userscripts</a>，打开一次。然后在 iPhone 的“设置 → App → Safari → 扩展”中启用它。部分系统的路径是“设置 → Safari → 扩展”。</li>
+<li>打开脚本后，点 Safari 地址栏旁的页面菜单 → 扩展 → Userscripts → 安装。如果装过旧版，同名更新即可。<a class="action" href="../good-bot-safari.user.js">打开 BOT 安装脚本</a></li>
+<li>回到本页，在 Safari 的扩展菜单里允许 Userscripts 访问本站，然后刷新。下面会显示脚本是否已运行。</li>
+</ol>
+<section class="connection" aria-label="安装状态" aria-live="polite">
+<strong id="extension-status">正在检查 BOT 脚本…</strong><p id="access-status">正在检查语音授权…</p><p id="setup-hint" tabindex="-1">装好后请刷新此页。</p><p id="save-status" role="status"></p><button id="reload-setup" type="button">刷新并检查</button>
+</section>
+<h2>去真实网页试一下</h2>
+<p>先用菜鸟教程的文章测试。在文章页也要允许 Userscripts 运行，然后刷新。看到 BOT 后，按住问“这篇文章讲了什么？”，松手发送。</p>
+<a class="action" id="open-test" href="https://www.runoob.com/html/html-intro.html" aria-disabled="true" rel="noreferrer">打开测试文章</a>
+<p>第一次允许麦克风后，重新按住说话。再点文章里的“HTML 编辑器”，检查新页面是否也出现 BOT。</p>
+<p class="note">这里的“已连接”仅表示脚本和授权已同步，不代表文章页的语音已经验收。iPhone 真机的麦克风、播放和换页行为需要在你的手机上完成最后一步测试。电脑上的后端需要保持开机联网。</p>
+<p class="note">安装方式依据 <a href="https://github.com/quoid/userscripts#usage" target="_blank" rel="noopener noreferrer">Userscripts 官方说明</a>。本步骤适用于 iPhone Safari。</p>
+</main></body></html>

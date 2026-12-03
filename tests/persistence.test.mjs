@@ -35,6 +35,22 @@ test('untrusted websites cannot overwrite extension settings from their localSto
  const gm=new Map(),local=storage();local.setItem('good-bot-trial-access',JSON.stringify({origin:voiceOrigin,token:'attacker-controlled-token-01234',expiresAt:Date.now()+10000}));
  const {c}=scope({url:'https://imzyc99.github.io.evil.example/good-bot/',gm,local});vm.runInContext(bootstrap,c);await c.configureGoodBotSafari({siteURL,voiceOrigin});assert.equal(gm.size,0);assert.equal(c.window.GoodBotProduct.getToken(),'');
 });
+test('Safari setup page syncs access without injecting the pet over installation steps',async()=>{
+ const local=storage(),gm=new Map();
+ local.setItem('good-bot-trial-access',JSON.stringify({origin:voiceOrigin,token:'test-trial-token-0123456789',expiresAt:Date.now()+10000}));
+ const {c}=scope({url:siteURL+'safari/',local,gm});vm.runInContext(bootstrap,c);
+ assert.equal(await c.configureGoodBotSafari({siteURL,voiceOrigin}),false);
+ assert.equal(c.document.documentElement.dataset.goodBotSafari,'connected');
+ assert.equal(c.document.documentElement.dataset.goodBotSafariVersion,'0.15.3');
+ assert.ok(gm.get('good-bot-safari-profile-v1').access);
+});
+test('another project on the same Pages domain cannot overwrite extension access',async()=>{
+ const gm=new Map(),local=storage();
+ local.setItem('good-bot-trial-access',JSON.stringify({origin:voiceOrigin,token:'test-trial-token-0123456789',expiresAt:Date.now()+10000}));
+ const {c}=scope({url:'https://imzyc99.github.io/other/',gm,local});vm.runInContext(bootstrap,c);
+ await c.configureGoodBotSafari({siteURL,voiceOrigin});assert.equal(gm.size,0);
+ assert.equal(c.window.GoodBotProduct.getToken(),'');
+});
 test('expired grants do not travel to a new article',async()=>{
  const gm=new Map([['good-bot-safari-profile-v1',{origin:voiceOrigin,preferences:{name:'小黑'},access:{origin:voiceOrigin,token:'test-trial-token-0123456789',expiresAt:Date.now()-1}}]]);
  const {c}=scope({url:'https://article.example/story',gm});vm.runInContext(bootstrap,c);await c.configureGoodBotSafari({siteURL,voiceOrigin});assert.equal(c.window.GoodBotProduct.getToken(),'');assert.equal(c.window.GoodBotState.getPreferences().name,'小黑');
