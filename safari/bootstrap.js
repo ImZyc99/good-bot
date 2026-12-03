@@ -46,7 +46,7 @@ async function configureGoodBotSafari({siteURL,voiceOrigin}) {
     getStorageStatus:()=>({ok:true,unsavedCount:0,error:''}),
     subscribe:fn=>{subscribers.add(fn);return()=>subscribers.delete(fn);}
   });
-  window.GoodBotProduct=Object.freeze({settingsURL:site.href,getToken:()=>validAccess(access)?access.token:''});
+  window.GoodBotProduct=Object.freeze({settingsURL:site.href,voicePageURL:new URL('./voice/?v=0.15.2',site).href,getToken:()=>validAccess(access)?access.token:''});
   async function reloadProfile(){
     try{
       const next=await GM.getValue(key,null);if(next?.origin!==voiceOrigin)return;

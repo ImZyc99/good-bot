@@ -3,7 +3,7 @@
   const clean = (value, max = 500) => typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').trim().slice(0, max) : '';
   const seconds = value => Number.isFinite(value) && value >= 0 ? value : null;
   const fingerprint = value => { let hash = 2166136261; for (let i = 0; i < value.length; i++) hash = Math.imul(hash ^ value.charCodeAt(i), 16777619); return (hash >>> 0).toString(36); };
-  function createMediaMemory({getToken, notify = () => {}}) {
+  function createMediaMemory({getToken, notify = () => {}, endpoint='/media/analyze'}) {
     const records = new Map();
     let disposed = false, enabled = true, lastNotice = 0;
     function recordFor(sample) {
@@ -81,7 +81,7 @@
         frames:frames.map(({hash,...frame})=>frame), ...(audio ? {audio} : {}), captions,availability:record.availability};
       record.pending = (async () => {
         try {
-          const response = await fetch('/media/analyze', {method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(payload),signal:controller.signal,credentials:'same-origin',cache:'no-store'});
+          const response = await fetch(endpoint, {method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(payload),signal:controller.signal,credentials:'omit',cache:'no-store'});
           const result = await response.json();
           if (!response.ok) throw new Error(clean(result.error,160) || '媒体暂时没有读成功。');
           if (disposed || records.get(record.sourceId) !== record) return;

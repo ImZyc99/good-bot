@@ -1,6 +1,13 @@
 'use strict';
 (() => {
   const el = id => document.getElementById(id);
+  const apiOrigin = (() => {
+    try {
+      const u=new URL(window.GOOD_BOT_CONFIG?.voiceOrigin || location.origin);
+      if((u.protocol==='https:' || (u.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(u.hostname))) && u.pathname==='/' && !u.search && !u.hash && !u.username && !u.password)return u.origin;
+    } catch {}
+    return '';
+  })();
   const tokenInput = el('trial-token');
   const status = el('status');
   const embedded = window.parent !== window;
@@ -26,9 +33,8 @@
   let voiceState = 'idle';
   let pendingContext = null;
   let contextTimer = 0;
-  let authPeer = null;
   let retainedToken = '';
-  const mediaMemory = window.GoodBotMediaMemory?.create({getToken:() => tokenInput.value.trim() || retainedToken, notify:message => reportNotice(message,'info')});
+  const mediaMemory = window.GoodBotMediaMemory?.create({endpoint:new URL('/media/analyze',apiOrigin||location.origin).href,getToken:() => tokenInput.value.trim() || retainedToken, notify:message => reportNotice(message,'info')});
   let mediaJob=null,mediaRouting={};
   let voiceEnabled = true, padGesture = null, gestureSequence = 0, lastPadActivation = 0;
   let preparedAudio = null, cancellationEpoch = 0;
@@ -252,8 +258,7 @@
         if (ptt) cancelPadGesture();
         if (call) finish(call, '通话已结束。');
         else { cancelContextRequest(); setCallingUI(false); if (voiceState !== 'error') reportState('idle'); }
-        stopAuthPeer();
-        return;
+            return;
       }
       if (data.type !== 'momo-voice-context' || (call && !pendingContext)) return;
       const pending = pendingContext;
@@ -277,65 +282,15 @@
     reportState('idle', true);
   }
 
-  function stopAuthPeer() {
-    if (!authPeer) return;
-    try { authPeer.target.postMessage({type: 'momo-voice-stop', nonce: authPeer.nonce}, location.origin); } catch {}
-  }
-  function sendAuthContext(peer) {
-    if (authPeer === peer && peer.ready && peer.context) {
-      peer.target.postMessage({type: 'momo-voice-context', nonce: peer.nonce, ...peer.context}, location.origin);
-      peer.context = null;
-    }
-  }
-  function openAuthWindow() {
-    if (authPeer && !authPeer.target.closed) { authPeer.target.focus(); return; }
-    const popupNonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
-    // Open synchronously from the real button click; credentials stay in this origin's popup.
-    const target = window.open(new URL('/voice/#' + popupNonce, location.href).href, '_blank', 'popup,width=430,height=650');
-    if (!target) { status.textContent = '请允许打开独立通话窗口。'; reportState('error'); return; }
-    const peer = {target, nonce: popupNonce, ready: false, context: null, timer: 0};
-    authPeer = peer;
-    peer.timer = setInterval(() => {
-      if (authPeer !== peer || !target.closed) return;
-      clearInterval(peer.timer); authPeer = null;
-      if (!call) { setCallingUI(false); if (voiceState !== 'error') reportState('idle'); }
-    }, 800);
-    freshContext().then(page => {
-      if (authPeer !== peer) return;
-      peer.context = page; sendAuthContext(peer);
-    }).catch(error => {
-      if (authPeer === peer && error.name !== 'AbortError') { status.textContent = error.message; reportState('error'); }
-    });
-  }
-  window.addEventListener('message', event => {
-    const peer = authPeer, data = event.data;
-    if (!peer || event.source !== peer.target || event.origin !== location.origin || data?.nonce !== peer.nonce) return;
-    if (data.type === 'momo-voice-ready') {
-      peer.ready = true; sendAuthContext(peer);
-    } else if (data.type === 'momo-voice-context-request') {
-      freshContext().then(page => {
-        if (authPeer !== peer) return;
-        peer.context = page; sendAuthContext(peer);
-      }).catch(error => {
-        if (authPeer === peer && error.name !== 'AbortError') { status.textContent = error.message; reportState('error'); }
-      });
-    } else if (data.type === 'momo-voice-state' && states.has(data.state) && !call) {
-      setCallingUI(['connecting', 'listening', 'speaking'].includes(data.state));
-      if (data.state !== 'idle' || voiceState !== 'error') reportState(data.state);
-    }
-  });
-
   function problem() {
-    if (location.hostname.endsWith('.github.io') || location.hostname === 'github.io') {
-      return '这个地址用于预览。请从部署好的语音网关进入通话。';
-    }
+    if (!apiOrigin) return '语音服务尚未连接，请重新打开完整测试链接。';
     if (!window.isSecureContext) return '使用麦克风需要 HTTPS，或本机 localhost。';
     if (!AudioEngine || !window.AudioWorkletNode || !navigator.mediaDevices?.getUserMedia) {
       return '当前浏览器无法采集实时语音。可以用系统浏览器打开通话页。';
     }
     const policy = document.permissionsPolicy || document.featurePolicy;
     if (policy?.allowsFeature && !policy.allowsFeature('microphone')) {
-      return '这篇网页限制了内嵌麦克风。请在独立窗口打开通话页。';
+      return '当前网页禁止使用麦克风，无法在这一页按住说话。';
     }
     return '';
   }
@@ -456,7 +411,7 @@
 
   function failureText(error) {
     if (error?.name === 'NotAllowedError' || error?.name === 'SecurityError') {
-      return '未获得麦克风权限。可以允许浏览器使用麦克风；网页内受限时请用独立窗口。';
+      return '未获得麦克风权限。请在当前网站的设置里允许麦克风，然后重新按住 BOT 说话。';
     }
     if (error?.name === 'NotFoundError') return '没有找到可用麦克风。';
     if (error?.name === 'NotReadableError') return '麦克风正在被占用，或暂时无法读取。';
@@ -469,7 +424,7 @@
     if (expectsContext && !contextReceived) { status.textContent = '正在读取这一页，请稍候。'; return; }
     const token = tokenInput.value.trim() || retainedToken;
     const unavailable = problem();
-    if (satellite && (!token || unavailable)) { openAuthWindow(); return; }
+    if (satellite && (!token || unavailable)) { status.textContent=unavailable||'语音尚未激活，请重新打开完整测试链接。';reportState('error');reportNotice(status.textContent);return; }
     if (unavailable) { status.textContent = unavailable; reportState('error'); return; }
     if (!token) { tokenInput.focus(); tokenInput.reportValidity(); return; }
     let audio;
@@ -492,8 +447,8 @@
       session.output.connect(audio.destination);
       const [page] = await Promise.all([freshContext().then(enrichContext), resumed, audio.audioWorklet.addModule('./capture.js')]);
       if (call !== session) return;
-      const url = new URL('/realtime', location.href);
-      url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const url = new URL('/realtime', apiOrigin);
+      url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
       const socket = new WebSocket(url);
       session.socket = socket;
       socket.binaryType = 'arraybuffer';
@@ -678,8 +633,8 @@
       const [page] = await Promise.all([pagePromise, session.workletReady]);
       if (call !== session) return;
       session.contextIdentity = contextIdentity(page);
-      const url = new URL('/realtime', location.href);
-      url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const url = new URL('/realtime', apiOrigin);
+      url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
       session.connectAttempt = 0;
       const retryable = message => [
         '语音连接超时，请稍后重试。', '语音连接已关闭。',
@@ -763,10 +718,9 @@
     const token = tokenInput.value.trim() || retainedToken;
     const unavailable = problem();
     if (!token || unavailable) {
-      gesture.needsAuth = true;
-      status.textContent = unavailable || '请先连接语音。';
+      status.textContent = unavailable || '语音尚未激活，请重新打开完整测试链接。';
       reportState('error');
-      reportNotice(failureNotice(status.textContent));
+      reportNotice(status.textContent);
       return;
     }
     if (!contextReceived && expectsContext) { status.textContent = '正在连接，请重新按住说话。'; reportState('error'); reportNotice('连接没成功，请再按住试一次。'); return; }
@@ -848,7 +802,7 @@
     if (!key && (!event.isPrimary || event.button !== 0)) return;
     const gesture = {id:++gestureSequence,pointerId:key ? null : event.pointerId,key,
       pointerType:key ? 'keyboard' : event.pointerType,sx:event.screenX || 0,sy:event.screenY || 0,
-      dx:0,dy:0,held:false,moved:false,timer:0,needsAuth:false};
+      dx:0,dy:0,held:false,moved:false,timer:0};
     padGesture = gesture;
     if (!key) pad.setPointerCapture(event.pointerId);
     preparePttAudio();
@@ -870,9 +824,6 @@
     emitPadGesture(cancelled ? 'cancel' : 'up',gesture);
     if (!cancelled && !gesture.held && !gesture.moved) emitPadGesture('tap',gesture);
     if (gesture.pointerId !== null && pad.hasPointerCapture(gesture.pointerId)) pad.releasePointerCapture(gesture.pointerId);
-    // This fallback runs on the real pointer/keyboard release, never a timer or
-    // parent message, so browsers can grant the popup user activation.
-    if (!cancelled && gesture.needsAuth && event?.isTrusted) openAuthWindow();
     event?.preventDefault(); event?.stopPropagation();
   }
   function cancelPadGesture() { cancellationEpoch++; if (padGesture) endPadGesture(null,true); closePreparedAudio(); }
@@ -916,7 +867,7 @@
   el('hangup').addEventListener('click', event => {
     if (!event.isTrusted) return;
     if (call) finish(call, '通话已结束，麦克风已释放。');
-    else { stopAuthPeer(); setCallingUI(false); reportState('idle'); }
+    else { setCallingUI(false); reportState('idle'); }
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) mediaMemory?.stop();
@@ -932,8 +883,6 @@
     clearTimeout(contextTimer);
     cancelContextRequest();
     if (call) finish(call, '通话已结束。');
-    stopAuthPeer();
-    if (authPeer) { clearInterval(authPeer.timer); authPeer = null; }
   });
   const unavailable = problem();
   if (unavailable && !satellite) {
