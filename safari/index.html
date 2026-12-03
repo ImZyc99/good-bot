@@ -1,16 +1,16 @@
 <!doctype html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="no-referrer">
-<title>Safari 安装 · good bot</title><link rel="stylesheet" href="../home/home.css?v=0.15.6">
+<title>Safari 安装 · good bot</title><link rel="stylesheet" href="../home/home.css?v=0.15.7">
 <style>h1{font-size:27px}h2{font-size:18px;margin-top:28px}p,li{font-size:14px;line-height:1.8;color:#555}ol{padding-left:23px}li{margin:18px 0}a{color:#202020;text-underline-offset:4px}.action{display:block;padding:13px 18px;text-align:center;border-radius:14px;background:#202020;color:#fff;text-decoration:none;margin:12px 0}.action[aria-disabled="true"]{background:#e5e5e5;color:#666}.note{font-size:12px;border-top:1px solid #eee;padding-top:18px}strong{color:#202020}.connection{padding:16px;border:1px solid #ddd;border-radius:16px;margin:20px 0}.connection p{margin:6px 0}.connection strong{font-size:14px}#browser-note:empty,#save-status:empty{display:none}#browser-note{border-left:3px solid #222;padding-left:12px}button{font:inherit;background:white;color:#222;border:1px solid #ccc;border-radius:10px;padding:8px 12px;margin-top:8px}</style>
-<script src="../product-config.js?v=0.15.6" defer></script><script src="../home/product.js?v=0.15.6" defer></script><script src="install.js?v=0.15.6" defer></script>
+<script src="../product-config.js?v=0.15.7" defer></script><script src="../home/product.js?v=0.15.7" defer></script><script src="install.js?v=0.15.7" defer></script>
 </head><body><main class="settings-shell">
 <header><a class="brand" href="../">good bot</a></header>
 <h1>先在 Safari 跑通一篇文章</h1>
 <p>安装一次扩展，让 BOT 出现在你正在阅读的网站里。无需给 BOT 办签名。</p><p id="browser-note"></p>
 <ol>
 <li><a href="https://apps.apple.com/app/userscripts/id1463298887" target="_blank" rel="noopener noreferrer">安装 Userscripts</a>，打开一次。然后在 iPhone 的“设置 → App → Safari → 扩展”中启用它。部分系统的路径是“设置 → Safari → 扩展”。</li>
-<li>打开脚本后，点 Safari 地址栏旁的页面菜单 → 扩展 → Userscripts → 安装。如果装过旧版，同名更新即可。<a class="action" href="../good-bot-safari.user.js?v=0.15.6">打开 BOT 安装脚本</a></li>
+<li>打开脚本后，点 Safari 地址栏旁的页面菜单 → 扩展 → Userscripts → 安装。如果装过旧版，同名更新即可。<a class="action" href="../good-bot-safari.user.js?v=0.15.7">打开 BOT 安装脚本</a></li>
 <li>回到本页，在 Safari 的扩展菜单里允许 Userscripts 访问本站，然后刷新。下面会显示脚本是否已运行。</li>
 </ol>
 <section class="connection" aria-label="安装状态" aria-live="polite">
@@ -20,6 +20,7 @@
 <p>先用菜鸟教程的文章测试。在文章页也要允许 Userscripts 运行，然后刷新。看到 BOT 后，按住问“这篇文章讲了什么？”，松手发送。</p>
 <a class="action" id="open-test" href="https://www.runoob.com/html/html-intro.html" aria-disabled="true" rel="noreferrer">打开测试文章</a>
 <p>第一次允许麦克风后，重新按住说话。再点文章里的“HTML 编辑器”，检查新页面是否也出现 BOT。</p>
+<p>如果每个网站都询问麦克风权限，可在 iPhone“设置 → App → Safari 浏览器 → 麦克风”选择“允许”。这是所有 Safari 网站的默认设置；只想授权某个网站时，请在该网站的“页面菜单 → 网站设置 → 麦克风”里选择“允许”。网站自身对嵌入语音的限制仍然有效。</p>
 <p class="note">这里的“已连接”仅表示脚本和授权已同步，不代表文章页的语音已经验收。iPhone 真机的麦克风、播放和换页行为需要在你的手机上完成最后一步测试。电脑上的后端需要保持开机联网。</p>
 <p class="note">安装方式依据 <a href="https://github.com/quoid/userscripts#usage" target="_blank" rel="noopener noreferrer">Userscripts 官方说明</a>。本步骤适用于 iPhone Safari。</p>
 </main></body></html>

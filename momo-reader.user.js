@@ -1050,8 +1050,11 @@ function createVoice({ onTranscript = () => {}, onState = () => {}, onSpokenChun
     if (state === 'listening' || state === 'speaking') clearVoiceNotice();
     launcher.classList.toggle('speaking', state === 'speaking');
   }
-  function ensureVoiceControls() {
-    if (voicePeer) return;
+  function ensureVoiceControls({retry = false} = {}) {
+    if (voicePeer) {
+      if (voicePeer.frame.isConnected && (!voicePeer.failed || !retry)) return;
+      disposeVoicePeer();
+    }
     const gateway = voiceOrigin();
     if (!gateway) { $('voice-dock-status').textContent = '语音服务尚未配置。'; return; }
     const voicePage = new URL(window.GoodBotProduct?.voicePageURL || gateway + '/voice/');
@@ -1063,14 +1066,45 @@ function createVoice({ onTranscript = () => {}, onState = () => {}, onSpokenChun
     frame.referrerPolicy = 'no-referrer';
     for(const [key,value] of Object.entries({compact:'1',satellite:'1',ptt:'1'}))voicePage.searchParams.set(key,value);voicePage.hash=nonce;
     frame.src=voicePage.href;
-    $('pet-gesture-slot').append(frame);
-    const peer = {target: frame.contentWindow, frame, origin, nonce,
+    const peer = {target: null, frame, origin, nonce, ready:false, failed:false,
       context: {type:'momo-voice-context', nonce}, timer:0};
     voicePeer = peer;
+    frame.addEventListener('load', () => {
+      if (voicePeer !== peer) return;
+      peer.ready = false;
+      peer.failed = false;
+      $('pet-gesture-slot').classList.remove('ready');
+      launcher.removeAttribute('aria-hidden');launcher.removeAttribute('tabindex');
+      clearTimeout(peer.timer);
+      peer.timer = setTimeout(() => failVoiceControls(peer, 'timeout'), 10000);
+      peer.target = frame.contentWindow;
+      // Ask again after navigation: the frame's first ready message can be lost,
+      // and Safari may reload an existing frame when restoring a page.
+      peer.target?.postMessage({type:'momo-voice-ping',nonce}, origin);
+    });
+    frame.addEventListener('error', () => failVoiceControls(peer, 'load'));
+    $('pet-gesture-slot').append(frame);
+    peer.target = frame.contentWindow;
     peer.timer = setTimeout(() => {
-      if (voicePeer === peer) { updateVoiceState('error'); showVoiceNotice('语音控件未能加载，请刷新此页后重试。'); }
-    }, 6000);
+      failVoiceControls(peer, 'timeout');
+    }, 10000);
   }
+  function failVoiceControls(peer, reason) {
+    if (voicePeer !== peer || peer.ready) return;
+    peer.failed = true;
+    peer.failureReason = reason;
+    clearTimeout(peer.timer);
+    updateVoiceState('error');
+    showVoiceNotice(reason === 'blocked'
+      ? '这个网页限制了语音控件，请在 BOT 主页测试语音。'
+      : '语音控件加载失败，点一下 BOT 重新连接。');
+  }
+  document.addEventListener('securitypolicyviolation', event => {
+    if (!voicePeer || !['frame-src','child-src'].includes(event.effectiveDirective)) return;
+    try {
+      if (new URL(event.blockedURI).origin === voicePeer.origin) failVoiceControls(voicePeer, 'blocked');
+    } catch {}
+  });
   window.addEventListener('message', async event => {
     const peer = voicePeer, data = event.data;
     if (!peer || !trusted(event) || event.source !== peer.target || event.origin !== peer.origin || data?.nonce !== peer.nonce) return;
@@ -1131,12 +1165,13 @@ function createVoice({ onTranscript = () => {}, onState = () => {}, onSpokenChun
       if (voicePeer===peer) peer.target.postMessage({type:'momo-voice-context',nonce:peer.nonce,...reading},peer.origin);
       return;
     }
-    if (data.type !== 'momo-voice-ready' || !peer.context) return;
+    if (data.type !== 'momo-voice-ready') return;
+    if (data.ptt !== true) { failVoiceControls(peer, 'version'); return; }
     clearTimeout(peer.timer);
-    peer.target.postMessage(peer.context, peer.origin);
+    peer.target.postMessage(peer.context || {type:'momo-voice-context',nonce:peer.nonce}, peer.origin);
     peer.context = null;
-    if (data.ptt !== true) return;
     peer.ready = true;
+    peer.failed = false;
     sendProductAccess();
     $('pet-gesture-slot').classList.add('ready');
     launcher.setAttribute('aria-hidden', 'true'); launcher.setAttribute('tabindex', '-1');
@@ -1170,7 +1205,7 @@ function createVoice({ onTranscript = () => {}, onState = () => {}, onSpokenChun
     $('action-orbit').hidden = !menuOpened;
     launcher.setAttribute('aria-expanded', String(menuOpened));
     if (voicePeer?.ready) voicePeer.target.postMessage({type:'momo-pet-menu',nonce:voicePeer.nonce,expanded:menuOpened}, voicePeer.origin);
-    if (menuOpened) { placeActions(); ensureVoiceControls(); }
+    if (menuOpened) { placeActions(); ensureVoiceControls({retry:true}); }
     placeSpeechBubble();
   }
   $('mic-bubble').addEventListener('click', event => {
@@ -1180,7 +1215,7 @@ function createVoice({ onTranscript = () => {}, onState = () => {}, onSpokenChun
     $('mic-bubble').setAttribute('aria-pressed', String(voiceEnabled));
     $('mic-bubble').setAttribute('aria-label', voiceEnabled ? '关闭麦克风' : '开启麦克风');
     showVoiceNotice(voiceEnabled ? '麦克风已开启，按住 BOT 说话。' : '麦克风已关闭。');
-    ensureVoiceControls();
+    ensureVoiceControls({retry:true});
     if (voicePeer?.ready) voicePeer.target.postMessage({type:'momo-voice-enabled',nonce:voicePeer.nonce,enabled:voiceEnabled}, voicePeer.origin);
   });
   $('bubble-toggle').addEventListener('click', event => {
@@ -1591,6 +1626,7 @@ function createVoice({ onTranscript = () => {}, onState = () => {}, onSpokenChun
   }
   launcher.addEventListener('pointerdown', event => {
     if (!trusted(event) || !event.isPrimary || event.button !== 0 || launcherDrag || petPress) return;
+    if (!voicePeer?.ready) ensureVoiceControls({retry:true});
     suppressDragClick = false;
     pendingSelection = selectedPageText();
     const box = root.getBoundingClientRect();
@@ -1610,7 +1646,9 @@ function createVoice({ onTranscript = () => {}, onState = () => {}, onSpokenChun
     if (!trusted(event) || !launcherDrag || launcherDrag.id !== event.pointerId) return;
     if (petPress && performance.now() - petPress.started >= 300) {
       suppressDragClick = true;
-      if(!launcherDrag.moved&&!voicePeer?.ready)showVoiceNotice('语音控件还没就绪，请刷新后重试。');
+      if (!launcherDrag.moved && !voicePeer?.ready) showVoiceNotice(voicePeer?.failed
+        ? (voicePeer.failureReason === 'blocked' ? '这个网页限制了语音控件，请在 BOT 主页测试语音。' : '语音连接失败，点一下 BOT 再连接。')
+        : '正在连接语音，连上后请重新按住说话。');
     }
     if (launcherDrag.moved) {
       const box = root.getBoundingClientRect();
@@ -1793,8 +1831,18 @@ function createVoice({ onTranscript = () => {}, onState = () => {}, onSpokenChun
   const navigationTimer = setInterval(checkNavigation, 900);
   window.addEventListener('popstate', checkNavigation);
   window.addEventListener('hashchange', checkNavigation);
-  window.addEventListener('pagehide', () => { mediaJob?.controller.abort();stopMediaWatching();mediaSampler?.dispose();mediaAudio?.dispose();resetPetMotion(); closeBubble(); disposeVoicePeer(); accessToken = ''; });
-  window.addEventListener('unload', () => { clearInterval(navigationTimer); disposeVoicePeer(); });
+  window.addEventListener('pagehide', event => {
+    mediaJob?.controller.abort();stopMediaWatching();resetPetMotion();closeBubble();disposeVoicePeer();accessToken = '';
+    if (!event.persisted) {clearInterval(navigationTimer);mediaSampler?.dispose();mediaAudio?.dispose();}
+  });
+  function restoreVoiceControls() {
+    if (document.hidden) return;
+    if (!root.isConnected) document.documentElement.append(root);
+    reflowViewport();syncPetMotion();
+    if (voiceOrigin()) ensureVoiceControls();
+  }
+  window.addEventListener('pageshow', restoreVoiceControls);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) restoreVoiceControls(); });
   // Load saved appearance without reading the article or starting the microphone.
   if (voiceOrigin()) ensureVoiceControls();
 })();

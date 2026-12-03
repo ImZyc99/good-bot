@@ -245,6 +245,10 @@
       if (event.source !== caller || !event.data || event.data.nonce !== nonce ||
           (callerOrigin !== '*' && event.origin !== callerOrigin)) return;
       const data = event.data;
+      if (data.type === 'momo-voice-ping') {
+        tellCaller('momo-voice-ready', {ptt});
+        return;
+      }
       if(data.type==='momo-product-access'){
         if(typeof data.token==='string'&&/^[A-Za-z0-9._~-]{24,256}$/.test(data.token)){retainedToken=data.token;tokenInput.value=data.token;}
         return;
