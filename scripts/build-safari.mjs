@@ -9,7 +9,7 @@ export async function buildSafari({destination,voiceOrigin,siteURL='https://imzy
   const meta=`// ==UserScript==
 // @name         good bot
 // @namespace    https://imzyc99.github.io/good-bot/
-// @version      0.15.7
+// @version      0.15.8
 // @description  轻点菜单，按住说话，在授权的网站上陪你阅读。
 // @match        https://*/*
 // @noframes

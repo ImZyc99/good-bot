@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
 const source=await readFile(new URL('../voice/studio.js',import.meta.url),'utf8');
 const flush=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
-function harness({deferMic=false,audioSession="supported"}={}){
+function harness({deferMic=false,audioSession="supported",socketOpenDelay=0,serverReadyDelay=0,autoReady=true,workletError=null,replyToContextRequest=true}={}){
  const h={now:0,active:false,audios:[],processors:[],streams:[],messages:[],sent:[],micRequests:0,sockets:[],sounds:[],routeEvents:[],grants:[]};
  let audioMode="auto";
  const liveTracks=()=>h.streams.filter(stream=>stream.granted).flatMap(stream=>stream.getAudioTracks()).filter(track=>track.readyState==="live").map(track=>track.id);
@@ -20,10 +20,10 @@ function harness({deferMic=false,audioSession="supported"}={}){
  window.GoodBotState={getPreferences:()=>({name:'good bot',color:'#000000',volume:.8,haptics:false}),subscribe(){},savePreferences(){}};
  const nonce='a'.repeat(32),origin='https://product.example';
  h.message=data=>window.emit('message',{source:parent,origin,data:{nonce,...data}});
- const parent={postMessage(data){h.messages.push(data);if(['momo-voice-ready','momo-voice-context-request'].includes(data.type))queueMicrotask(()=>h.message({type:'momo-voice-context',title:'Article',article:'A readable article.'}));}};window.parent=parent;
+ const parent={postMessage(data){h.messages.push(data);if(data.type==='momo-voice-ready'||(data.type==='momo-voice-context-request'&&replyToContextRequest))queueMicrotask(()=>h.message({type:'momo-voice-context',title:'Article',article:'A readable article.'}));}};window.parent=parent;
  const node=()=>({connect(target){return target;},disconnect(){},gain:{value:1}});
  class AudioContext{
-  constructor(){this.state='suspended';this.waiters=[];this.destination=node();this.audioWorklet={addModule:async()=>{}};h.audios.push(this);}
+  constructor(){this.state='suspended';this.waiters=[];this.destination=node();this.audioWorklet={addModule:async()=>{if(workletError)throw new Error(workletError);}};h.audios.push(this);}
   resume(){if(h.active||this.unlocked){this.unlocked=true;this.state='running';this.waiters.splice(0).forEach(r=>r());return Promise.resolve();}return new Promise(r=>this.waiters.push(r));}
   close(){this.state='closed';this.waiters.splice(0).forEach(r=>r());return Promise.resolve();}
   createGain(){return node();}createMediaStreamSource(){return node();}
@@ -37,9 +37,9 @@ function harness({deferMic=false,audioSession="supported"}={}){
  }
  class Worklet{constructor(){this.port={close(){}};h.processors.push(this);}connect(target){return target;}disconnect(){}}
  class Socket{
-  static OPEN=1;constructor(){this.readyState=1;this.bufferedAmount=0;h.sockets.push(this);queueMicrotask(()=>this.onopen?.());}
-  send(data){h.sent.push(data);if(typeof data!=='string')return;const message=JSON.parse(data);if(message.type==='start')queueMicrotask(()=>this.onmessage?.({data:JSON.stringify({type:'ready'})}));if(message.type==='context-update')queueMicrotask(()=>this.onmessage?.({data:JSON.stringify({type:'context-updated',requestId:message.requestId})}));}
-  close(){this.readyState=3;}
+  static OPEN=1;constructor(){this.readyState=0;this.bufferedAmount=0;h.sockets.push(this);const open=()=>{if(this.readyState===3)return;this.readyState=1;this.openedAt=h.now;this.onopen?.();};if(socketOpenDelay)later(open,socketOpenDelay);else queueMicrotask(open);}
+  send(data){assert.equal(this.readyState,1,'send requires an open socket');h.sent.push(data);if(typeof data!=='string')return;const message=JSON.parse(data);if(message.type==='start'&&autoReady){const ready=()=>{if(this.readyState===1)this.onmessage?.({data:JSON.stringify({type:'ready'})});};if(serverReadyDelay)later(ready,serverReadyDelay);else queueMicrotask(ready);}if(message.type==='context-update')queueMicrotask(()=>this.onmessage?.({data:JSON.stringify({type:'context-updated',requestId:message.requestId})}));}
+  close(){this.readyState=3;this.closedAt=h.now;}
  }
  window.AudioContext=AudioContext;window.AudioWorkletNode=Worklet;
  h.grant=(index=h.grants.length-1)=>h.grants[index]?.();
@@ -167,4 +167,88 @@ for(const audioSession of ['missing','throws'])test(`recording and reply still w
  assert.equal(h.sounds.length,1);assert.equal(h.state(),'speaking');
  await h.receive({type:'response-done'});await h.endReply();assert.equal(h.state(),'idle');
  assert.equal(h.streams[0].getAudioTracks()[0].readyState,'ended');
+});
+
+for(const serverReadyDelay of [6000,13000])test(`a ${serverReadyDelay/1000}s service handshake preserves the open socket and sends the recorded turn once ready`,async()=>{
+ const h=harness({serverReadyDelay});await sentTurn(h);
+ const first=h.sockets[0];
+ await h.advance(serverReadyDelay-100);
+ assert.equal(h.sockets.length,1,'an open connection must not be replaced after five seconds');
+ assert.equal(first.readyState,1);
+ assert.equal(h.sent.filter(value=>typeof value==='string'&&JSON.parse(value).type==='input-end').length,0);
+ await h.advance(100);
+ assert.equal(h.sockets.length,1);
+ assert.ok(h.sent.some(value=>typeof value!=='string'&&value.byteLength===640));
+ assert.equal(h.sent.filter(value=>typeof value==='string'&&JSON.parse(value).type==='input-end').length,1);
+ assert.notEqual(h.state(),'error');
+});
+
+test('a late transport open receives a separate service ready budget',async()=>{
+ const h=harness({socketOpenDelay:8000,serverReadyDelay:26000});await sentTurn(h);
+ await h.advance(34100);
+ assert.equal(h.sockets.length,1,'transport and model initialization must not share a short deadline');
+ assert.equal(h.sockets[0].readyState,1);
+ assert.ok(h.sent.some(value=>typeof value==='string'&&JSON.parse(value).type==='input-end'));
+ assert.notEqual(h.state(),'error');
+});
+
+test('events already queued by a failed socket cannot complete or close its replacement',async()=>{
+ const h=harness({autoReady:false});await sentTurn(h);
+ const first=h.sockets[0];const lateReady=first.onmessage,lateError=first.onerror,lateClose=first.onclose;
+ first.onerror();await flush();
+ assert.equal(h.sockets.length,2);assert.equal(first.readyState,3);
+ assert.equal(first.onmessage,null);assert.equal(first.onerror,null);assert.equal(first.onclose,null);
+ lateReady({data:JSON.stringify({type:'ready'})});lateError();lateClose();await flush();
+ assert.equal(h.sockets.length,2);assert.equal(h.sockets[1].readyState,1);
+ assert.equal(h.sent.filter(value=>typeof value==='string'&&JSON.parse(value).type==='input-end').length,0,'stale ready must not release queued recording');
+ await h.receive({type:'ready'});await h.advance(25);
+ assert.equal(h.sent.filter(value=>typeof value==='string'&&JSON.parse(value).type==='input-end').length,1);
+ assert.notEqual(h.state(),'error');
+});
+
+test('network failures retry once then show a network-stage code and stop capture',async()=>{
+ const h=harness({autoReady:false});await unlockedHold(h);await h.frame();
+ h.sockets[0].onerror();await flush();
+ assert.equal(h.sockets.length,2);
+ h.sockets[1].onerror();await flush();
+ assert.equal(h.sockets.length,2);assert.equal(h.state(),'error');
+ assert.ok(h.notices().at(-1).includes('V201'));
+ assert.ok(h.sockets.every(socket=>socket.readyState===3));
+ assert.ok(h.streams.every(stream=>stream.getAudioTracks().every(track=>track.readyState==='ended')));
+ await h.advance(50000);assert.equal(h.sockets.length,2,'no delayed third attempt after terminal failure');
+});
+
+test('worklet loading failure has a capture-stage code before any socket is opened',async()=>{
+ const h=harness({workletError:'module fetch failed'});await unlockedHold(h);
+ assert.equal(h.sockets.length,0);assert.equal(h.state(),'error');
+ assert.ok(h.notices().at(-1).includes('V102'));
+ assert.ok(h.streams.every(stream=>stream.getAudioTracks().every(track=>track.readyState==='ended')));
+});
+
+test('a missing current-page context has its own code and releases the microphone',async()=>{
+ const h=harness({replyToContextRequest:false});await sentTurn(h);await h.advance(6000);
+ assert.equal(h.sockets.length,0);assert.equal(h.state(),'error');
+ assert.ok(h.notices().at(-1).includes('V101'));
+ assert.ok(h.streams.every(stream=>stream.getAudioTracks().every(track=>track.readyState==='ended')));
+});
+
+test('a transport that never opens times out after one retry with its own stage code',async()=>{
+ const h=harness({socketOpenDelay:13000});await sentTurn(h);await h.advance(24100);
+ assert.equal(h.sockets.length,2);assert.equal(h.state(),'error');
+ assert.ok(h.notices().at(-1).includes('V202'));
+ assert.ok(h.sockets.every(socket=>socket.readyState===3));
+ assert.ok(h.streams.every(stream=>stream.getAudioTracks().every(track=>track.readyState==='ended')));
+ await h.advance(60000);assert.equal(h.sockets.length,2);
+});
+
+test('a service that never becomes ready times out after one retry with its own stage code',async()=>{
+ const h=harness({autoReady:false});await sentTurn(h);await h.advance(28000);
+ assert.equal(h.sockets.length,2,'first service timeout gets one fresh attempt');
+ assert.equal(h.sockets[0].readyState,3);assert.equal(h.sockets[1].readyState,1);
+ await h.advance(28000);
+ assert.equal(h.sockets.length,2);assert.equal(h.state(),'error');
+ assert.ok(h.notices().at(-1).includes('V203'));
+ assert.ok(h.sockets.every(socket=>socket.readyState===3));
+ assert.ok(h.streams.every(stream=>stream.getAudioTracks().every(track=>track.readyState==='ended')));
+ await h.advance(60000);assert.equal(h.sockets.length,2);
 });
