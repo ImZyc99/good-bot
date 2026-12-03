@@ -1,0 +1,38 @@
+:root{color-scheme:light;font:15px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:#262626;background:#f3f3f3}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;min-width:0}
+main{max-width:440px;margin:clamp(12px,8vh,88px) auto;padding:clamp(16px,5vw,30px);background:#fafafa;border:1px solid #dedede;border-radius:22px}
+.embedded{background:#fafafa}
+.embedded main{margin:0 auto;border:0;border-radius:0;padding:12px 14px}
+label,#status{position:absolute;width:1px;height:1px;padding:0;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+input,button{width:100%;font:inherit;border-radius:11px}
+input{padding:8px 11px;min-height:41px;border:1px solid #c8c8c8;color:#303030;background:#fff;font-size:16px}
+button{border:0;padding:10px 14px;min-height:44px;cursor:pointer;font-weight:650;background:#333333;color:white}
+button:disabled{opacity:.58;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid #a8a8a8;outline-offset:2px}
+#hangup{background:#ededed;color:#444444}
+#call-controls{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+#call-controls button{display:grid;place-items:center;flex-shrink:0;width:44px;height:44px;min-height:44px;padding:9px;border-radius:50%}
+#call-controls svg{display:block;width:24px;height:24px}
+#status:empty{display:none}
+.compact,.compact body{background:transparent}
+.compact main{display:flex;flex-direction:column;align-items:stretch;gap:0;margin:0;padding:0;border:0;border-radius:0;background:transparent}
+.compact input{background:#ffffff30;border-color:#ffffff60}
+.compact #call-form{display:flex;flex-direction:column;gap:4px;width:100%;order:1}
+.compact #call-controls{order:0;min-height:32px;padding:0 64px 0 0;margin:0;gap:4px}
+.compact #call-controls button{width:32px;height:32px;min-height:32px;padding:5px;background:transparent;color:#444444}
+.compact #call-controls svg{width:22px;height:22px}
+.compact #call-controls #hangup{background:transparent;color:#444444}
+.satellite,.satellite body{width:32px;height:32px;overflow:hidden;background:transparent}
+.satellite main{width:32px;height:32px;min-height:32px;max-width:none;margin:0;padding:0;border:0;background:transparent}
+.satellite #call-form{display:none!important}
+.satellite #call-controls{width:32px;height:32px;min-height:32px;padding:0;margin:0;gap:0}
+.satellite #call-controls button{width:32px;height:32px;min-height:32px;border-radius:50%;background:transparent}
+.satellite #call-controls button:focus-visible{outline:2px solid #888;outline-offset:-2px}
+
+.ptt,.ptt body{width:52px;height:52px;overflow:hidden;background:transparent}
+.ptt main{display:none!important}
+.ptt #ptt-pad{position:fixed;inset:0;width:52px;height:52px;min-height:52px;padding:0;margin:0;border:0;border-radius:50%;background:transparent;color:transparent;appearance:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;cursor:grab}
+.ptt #ptt-pad:active{cursor:grabbing}
+.ptt #ptt-pad:focus-visible{outline:2px solid #888;outline-offset:-2px}

@@ -1,0 +1,5 @@
+import {readFile,readdir,access} from 'node:fs/promises';import {spawnSync} from 'node:child_process';import path from 'node:path';import {root} from './build.mjs';
+let count=0;async function walk(dir){for(const e of await readdir(path.join(root,dir),{withFileTypes:true})){if(['node_modules','dist','.git'].includes(e.name))continue;const file=path.join(dir,e.name);if(e.isDirectory())await walk(file);else if(/\.(?:m?js)$/.test(file)){const result=spawnSync(process.execPath,['--check',path.join(root,file)],{encoding:'utf8'});if(result.status)throw new Error('Invalid JavaScript: '+file);count++;}}}await walk('.');
+const html=await readFile(path.join(root,'index.html'),'utf8');for(const m of html.matchAll(/(?:src|href)="\.\/([^"#?]+)"/g))await access(path.join(root,m[1]));
+for(const p of ['preview','assets/media-demo','.dev.vars','voice/local-session.js'])try{await access(path.join(root,p));throw new Error('Development artifact: '+p);}catch(e){if(e.code!=='ENOENT')throw e;}
+console.log('Product checks passed: '+count+' scripts; entry assets present; no development fixtures.');

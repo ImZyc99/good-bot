@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="referrer" content="no-referrer">
+  <title>good bot</title>
+  <link rel="stylesheet" href="./home/home.css">
+  <script src="./shared/state.js" defer></script>
+  <script src="./product-config.js" defer></script>
+  <script src="./home/product.js" defer></script>
+  <script src="./home/home.js" defer></script>
+  <script src="./momo-reader.user.js" defer></script>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./assets/momo.svg" type="image/svg+xml">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="good bot">
+</head>
+<body>
+  <main class="settings-shell">
+    <header class="site-header"><a class="brand" href="./" aria-label="good bot 主页">good bot</a></header>
+    <h1>设置</h1>
+    <section class="bot-preview" aria-label="BOT 外观预览">
+      <svg xmlns="http://www.w3.org/2000/svg" class="profile-bot" width="76" height="76" viewBox="0 0 132 132" aria-hidden="true" focusable="false">
+  <path class="bot-body" fill="currentColor" d="M1.09 64.5C0.69 81.54 7.68 98.73 19.59 111C31.3 123.06 47.77 130.37 64.47 130.75C81.46 131.14 98.7 124.38 110.99 112.51C123.08 100.84 130.37 84.24 130.76 67.5C131.15 50.46 124.4 33.27 112.5 21C100.81 8.94 84.16 1.63 67.46 1.25C50.47 0.85 33.42 7.63 21.1 19.49C9 31.16 1.47 47.76 1.09 64.5Z"/>
+  <path fill="#fff" d="M58.86 35.62C58.34 39.15 61.26 42.39 63.6 45.51C65.87 48.55 67.61 51.48 69.61 54.6C70.73 56.37 71.95 58.19 73.6 59.37C74.99 60.36 76.7 60.9 78.43 60.86C80.28 60.81 82.16 60.08 83.56 58.8C84.83 57.63 85.71 56 86 54.4C86.67 50.6 84 46.95 81.73 43.49C79.67 40.33 77.94 37.32 75.57 34.5C73.2 31.69 70.19 29.06 66.65 29.1C64.83 29.12 62.88 29.84 61.41 31.14C60.05 32.33 59.09 34.01 58.86 35.62Z"/>
+  <path fill="#fff" d="M90.14 18.49C89.66 19.96 90.78 21.91 91.91 23.49C93 25 94.11 26.18 95.2 27.47C97.11 29.74 98.94 32.39 100.44 35.06C102.1 38 103.36 40.96 105.86 43.43C106.68 44.25 107.64 45.01 108.68 45.47C109.32 45.75 109.99 45.92 110.63 45.88C112.04 45.78 113.29 44.62 113.93 43.35C115.61 40.01 113.11 35.9 110.88 32.35C109.09 29.52 107.48 27.05 105.57 24.54C103.6 21.94 101.31 19.3 98.4 17.56C96.89 16.65 95.2 15.98 93.49 16.21C92.02 16.42 90.54 17.29 90.14 18.49Z"/>
+</svg>
+      <div class="preview-label"><h2 id="bot-name">good bot</h2><p>我的 BOT</p></div>
+    </section>
+    <section class="preferences" aria-label="偏好设置">
+      <form id="name-form" class="preference name-preference">
+        <label for="name-input">名字</label>
+        <div class="name-field"><input id="name-input" name="name" type="text" maxlength="24" value="good bot" autocomplete="off" enterkeyhint="done" required aria-label="BOT 名字"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12.6 3 4.4 4.4M4 12.2 13.4 2.8a1.5 1.5 0 0 1 2.1 0l1.7 1.7a1.5 1.5 0 0 1 0 2.1L7.8 16H4Z"/></svg></div>
+      </form>
+      <div class="preference color-preference">
+        <span id="color-label">颜色</span>
+        <div id="color-options" class="color-options" role="group" aria-labelledby="color-label">
+          <button type="button" class="color-swatch color-black" data-color="#000000" aria-label="黑色" aria-pressed="true"><span aria-hidden="true"></span></button>
+          <button type="button" class="color-swatch color-gray" data-color="#616161" aria-label="灰色" aria-pressed="false"><span aria-hidden="true"></span></button>
+          <button type="button" class="color-swatch color-blue" data-color="#3264e8" aria-label="蓝色" aria-pressed="false"><span aria-hidden="true"></span></button>
+          <button type="button" class="color-swatch color-red" data-color="#e94f54" aria-label="红色" aria-pressed="false"><span aria-hidden="true"></span></button>
+          <label class="custom-color" id="custom-color-label"><input id="custom-color" type="color" value="#000000" aria-label="自定义 BOT 颜色"><span class="custom-color-mark" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M10 5v10M5 10h10"/></svg></span></label>
+        </div>
+      </div>
+      <div class="preference haptics-preference">
+        <div><label for="haptics">触摸震动</label><p id="haptics-hint">在支持震动的浏览器中生效。</p></div>
+        <label class="switch-target"><input id="haptics" type="checkbox" role="switch" checked aria-describedby="haptics-hint"></label>
+      </div>
+      <div class="preference volume-preference">
+        <div class="row"><label for="volume">说话音量</label><output id="volume-value" for="volume">80%</output></div>
+        <input id="volume" type="range" min="0" max="100" step="1" value="80" aria-valuetext="80%">
+      </div>
+    </section>
+    <p id="save-status" role="status" aria-live="polite"></p>
+  </main>
+</body>
+</html>
