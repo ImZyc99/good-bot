@@ -13,7 +13,7 @@
    }
   } catch {}
  }
- window.GoodBotProduct=Object.freeze({getToken:()=>token,settingsURL:new URL('./',location.href).href});
+ window.GoodBotProduct=Object.freeze({getToken:()=>token,settingsURL:new URL('./',location.href).href,voicePageURL:new URL('./voice/?v=0.15.2',location.href).href});
  const hash=new URLSearchParams(location.hash.slice(1));
  const invitation=hash.get('access');
  if(!invitation)return;

@@ -1051,14 +1051,17 @@ function createVoice({ onTranscript = () => {}, onState = () => {}, onSpokenChun
   }
   function ensureVoiceControls() {
     if (voicePeer) return;
-    const origin = voiceOrigin();
-    if (!origin) { $('voice-dock-status').textContent = '语音服务尚未配置。'; return; }
+    const gateway = voiceOrigin();
+    if (!gateway) { $('voice-dock-status').textContent = '语音服务尚未配置。'; return; }
+    const voicePage = new URL(window.GoodBotProduct?.voicePageURL || gateway + '/voice/');
+    const origin = voicePage.origin;
     const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
     const frame = document.createElement('iframe');
     frame.title = 'good bot，轻点展开操作，按住说话';
     frame.allow = 'microphone ' + origin + '; autoplay ' + origin;
     frame.referrerPolicy = 'no-referrer';
-    frame.src = origin + '/voice/?compact=1&satellite=1&ptt=1#' + nonce;
+    for(const [key,value] of Object.entries({compact:'1',satellite:'1',ptt:'1'}))voicePage.searchParams.set(key,value);voicePage.hash=nonce;
+    frame.src=voicePage.href;
     $('pet-gesture-slot').append(frame);
     const peer = {target: frame.contentWindow, frame, origin, nonce,
       context: {type:'momo-voice-context', nonce}, timer:0};
