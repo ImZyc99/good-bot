@@ -211,7 +211,7 @@
   if (compact && expectsContext) {
     let lastHeight = 0;
     const reportHeight = () => {
-      const height = ptt ? 52 : satellite ? 32 : Math.ceil(document.querySelector('main').getBoundingClientRect().height) + 2;
+      const height = ptt ? Math.round(pad.getBoundingClientRect().height) : satellite ? 32 : Math.ceil(document.querySelector('main').getBoundingClientRect().height) + 2;
       if (height === lastHeight) return;
       lastHeight = height;
       tellCaller('momo-voice-size', {height});

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         good bot
 // @namespace    https://imzyc99.github.io/good-bot/
-// @version      0.15.4
+// @version      0.15.5
 // @description  轻点菜单，按住说话，在授权的网站上陪你阅读。
 // @match        https://*/*
 // @noframes
@@ -40,7 +40,7 @@ async function configureGoodBotSafari({siteURL,voiceOrigin}) {
         const serialized=JSON.stringify(record);
         if(serialized!==last){await GM.setValue(key,record);last=serialized;}
         document.documentElement.dataset.goodBotSafari=validAccess(access)?'connected':'needs-access';
-        document.documentElement.dataset.goodBotSafariVersion='0.15.4';
+        document.documentElement.dataset.goodBotSafariVersion='0.15.5';
       }catch{document.documentElement.dataset.goodBotSafari='error';}
       finally{writing=false;}
     }
@@ -61,7 +61,7 @@ async function configureGoodBotSafari({siteURL,voiceOrigin}) {
     getStorageStatus:()=>({ok:true,unsavedCount:0,error:''}),
     subscribe:fn=>{subscribers.add(fn);return()=>subscribers.delete(fn);}
   });
-  window.GoodBotProduct=Object.freeze({settingsURL:site.href,voicePageURL:new URL('./voice/?v=0.15.4',site).href,getToken:()=>validAccess(access)?access.token:''});
+  window.GoodBotProduct=Object.freeze({settingsURL:site.href,voicePageURL:new URL('./voice/?v=0.15.5',site).href,getToken:()=>validAccess(access)?access.token:''});
   async function reloadProfile(){
     try{
       const next=await GM.getValue(key,null);if(next?.origin!==voiceOrigin)return;
@@ -898,15 +898,15 @@ function createVoice({ onTranscript = () => {}, onState = () => {}, onSpokenChun
   // All UI stays in a closed shadow tree. No page content or credential is persisted.
   const root = document.createElement('div');
   root.id = 'momo-reader-root';
-  root.style.cssText = 'all:initial!important;position:fixed!important;right:12px!important;bottom:calc(12px + env(safe-area-inset-bottom, 0px))!important;--momo-safe-bottom:env(safe-area-inset-bottom, 0px);--momo-safe-top:env(safe-area-inset-top, 0px);width:52px!important;height:52px!important;z-index:2147483646!important;pointer-events:none!important;display:block!important;color-scheme:light!important;';
+  root.style.cssText = 'all:initial!important;position:fixed!important;right:12px!important;bottom:calc(12px + env(safe-area-inset-bottom, 0px))!important;--momo-safe-bottom:env(safe-area-inset-bottom, 0px);--momo-safe-top:env(safe-area-inset-top, 0px);width:var(--pet-size,52px)!important;height:var(--pet-size,52px)!important;z-index:2147483646!important;pointer-events:none!important;display:block!important;color-scheme:light!important;';
   const shadow = root.attachShadow({ mode: 'closed' });
   shadow.innerHTML = `
     <style>
-      :host{color-scheme:light}*{box-sizing:border-box}button,input,textarea{font:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #b8caed;outline-offset:2px}[hidden]{display:none!important}
+      :host{color-scheme:light;--pet-size:52px}@media (pointer:coarse),(max-width:600px){:host{--pet-size:88px}}*{box-sizing:border-box}button,input,textarea{font:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #b8caed;outline-offset:2px}[hidden]{display:none!important}
       .wrap{font:13px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:#444444;letter-spacing:normal;text-align:left;direction:ltr;pointer-events:none}
-      #launcher{position:relative;display:grid;place-items:center;width:52px;height:52px;padding:0;border:none;border-radius:50%;appearance:none;background:transparent;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;cursor:grab}
+      #launcher{position:relative;display:grid;place-items:center;width:var(--pet-size);height:var(--pet-size);padding:0;border:none;border-radius:50%;appearance:none;background:transparent;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;cursor:grab}
       #launcher:active{cursor:grabbing}#launcher:focus-visible{outline:2px solid #7897cd;outline-offset:-7px}
-      .orb-motion{display:block;width:44px;height:44px;pointer-events:none}.orb-squish{display:block;width:100%;height:100%;transform-origin:50% 76%;transform:translateY(0) scale(1)}.orb-squish > svg{display:block;width:100%;height:100%}
+      .orb-motion{display:block;width:calc(var(--pet-size) - 8px);height:calc(var(--pet-size) - 8px);pointer-events:none}.orb-squish{display:block;width:100%;height:100%;transform-origin:50% 76%;transform:translateY(0) scale(1)}.orb-squish > svg{display:block;width:100%;height:100%}
       #launcher.pressed .orb-squish{transform:translateY(3px) scale(1.22,.72)}
       .orb-facing{transform-box:view-box;transform-origin:50% 50%}
       #launcher[data-facing="left"] .orb-facing{transform:scaleX(-1)}
@@ -942,12 +942,13 @@ function createVoice({ onTranscript = () => {}, onState = () => {}, onSpokenChun
       @keyframes momo-speaking{to{transform:translateY(-2px) scale(1.025)}}
       #action-orbit{position:absolute;inset:0;pointer-events:none;--orbit-x:-1;--orbit-y:1}
       #action-orbit[data-side="left"]{--orbit-x:1}#action-orbit[data-down="true"]{--orbit-y:-1}
-      .action-bubble{position:absolute;left:10px;top:10px;width:32px;height:32px;border-radius:50%;border:1px solid #ffffffa0;background:#ffffff9c;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 2px 10px #00000014;color:#444;padding:0;display:grid;place-items:center;pointer-events:auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+      .action-bubble{position:absolute;left:calc((var(--pet-size) - 32px)/2);top:calc((var(--pet-size) - 32px)/2);width:32px;height:32px;border-radius:50%;border:1px solid #ffffffa0;background:#ffffff9c;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 2px 10px #00000014;color:#444;padding:0;display:grid;place-items:center;pointer-events:auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
       .action-bubble svg{width:17px;height:17px;pointer-events:none}.action-bubble[aria-pressed="true"]{background:#292929;color:#fff}
       #mic-bubble{transform:translate(calc(var(--orbit-x) * 12px),calc(var(--orbit-y) * -56px));overflow:hidden}
       #bubble-toggle{transform:translate(calc(var(--orbit-x) * 48px),calc(var(--orbit-y) * -32px))}
       #settings-toggle{transform:translate(calc(var(--orbit-x) * 58px),calc(var(--orbit-y) * 10px))}
-      #pet-gesture-slot{position:absolute;left:0;top:0;width:52px;height:52px;pointer-events:none;z-index:2}#pet-gesture-slot iframe{display:block;width:52px;height:52px;border:0;background:transparent;pointer-events:none;border-radius:50%}#pet-gesture-slot.ready iframe{pointer-events:auto}
+      @media (pointer:coarse),(max-width:600px){#mic-bubble{transform:translate(calc(var(--orbit-x) * 16px),calc(var(--orbit-y) * -72px))}#bubble-toggle{transform:translate(calc(var(--orbit-x) * 62px),calc(var(--orbit-y) * -42px))}#settings-toggle{transform:translate(calc(var(--orbit-x) * 76px),calc(var(--orbit-y) * 12px))}}
+      #pet-gesture-slot{position:absolute;left:0;top:0;width:var(--pet-size);height:var(--pet-size);pointer-events:none;z-index:2}#pet-gesture-slot iframe{display:block;width:var(--pet-size);height:var(--pet-size);border:0;background:transparent;pointer-events:none;border-radius:50%}#pet-gesture-slot.ready iframe{pointer-events:auto}
       #mic-bubble .mic-slash{display:none}#mic-bubble[aria-pressed="false"] .mic-slash{display:block}
       #speech-bubble{--bubble-tint:rgba(255,255,255,.22);position:fixed;z-index:1;width:96px;min-height:52px;max-width:calc(100vw - 24px);display:grid;place-items:center;box-sizing:border-box;border:1px solid rgba(255,255,255,.48);border-radius:17px;background:var(--bubble-tint);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);padding:8px 10px;pointer-events:none;box-shadow:0 3px 16px #00000014,inset 0 1px 0 #ffffff38}
       .notice{position:absolute;width:1px;height:1px;padding:0;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -1095,7 +1096,7 @@ function createVoice({ onTranscript = () => {}, onState = () => {}, onSpokenChun
     const box = launcher.getBoundingClientRect();
     const width = Math.min(220, Math.max(100, vw - 24));
     notice.style.maxWidth = width + 'px';
-    notice.style.left = Math.max(vx + 12, Math.min(vx + vw - width - 12, box.left + 26 - width / 2)) + 'px';
+    notice.style.left = Math.max(vx + 12, Math.min(vx + vw - width - 12, box.left + box.width / 2 - width / 2)) + 'px';
     const gap = menuOpened ? 100 : 48;
     notice.style.top = Math.max(vy + 12, Math.min(vy + vh - 54, box.top - gap < vy + 12 ? box.bottom + 12 : box.top - gap)) + 'px';
   }
@@ -1626,7 +1627,7 @@ function createVoice({ onTranscript = () => {}, onState = () => {}, onSpokenChun
     bubble.style.setProperty('--tail-y', Math.max(14, Math.min(height - 14, faceCenter - y)) + 'px');
   }
   function moveLauncher(x, y) {
-    const width = 52, height = 52;
+    const {width,height} = root.getBoundingClientRect();
     const viewport = window.visualViewport;
     const safeBottom = parseFloat(getComputedStyle(root).getPropertyValue('--momo-safe-bottom')) || 0;
     const minX = (viewport?.offsetLeft || 0) + 8, minY = (viewport?.offsetTop || 0) + 8;
@@ -1644,7 +1645,7 @@ function createVoice({ onTranscript = () => {}, onState = () => {}, onSpokenChun
     const viewport = window.visualViewport;
     if (floatingY !== null) {
       const left = (viewport?.offsetLeft || 0) + 8;
-      const right = (viewport?.offsetLeft || 0) + (viewport?.width || innerWidth) - 60;
+      const right = (viewport?.offsetLeft || 0) + (viewport?.width || innerWidth) - root.getBoundingClientRect().width - 8;
       moveLauncher(floatingSide === 'left' ? left : right, floatingY);
     } else {
       const keyboardInset = Math.max(0, innerHeight - ((viewport?.offsetTop || 0) + (viewport?.height || innerHeight)));
