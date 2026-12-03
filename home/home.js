@@ -75,6 +75,22 @@
     name.blur();
   });
   name.addEventListener('change', saveName);
+  const saveTypedName = event => {
+    if (!event.isComposing && name.value.trim()) save({name:name.value.trim()});
+  };
+  name.addEventListener('input', saveTypedName);
+  name.addEventListener('compositionend', saveTypedName);
+  window.addEventListener('pagehide', () => {
+    if (name.value.trim()) store.savePreferences({name:name.value.trim()});
+  });
+  byId('save-settings').addEventListener('click', () => {
+    if (!name.value.trim()) { showStatus('名字不能为空。', true); name.focus(); return; }
+    if (save({name:name.value.trim(),color:color.value,volume:Number(volume.value)/100,haptics:haptics.checked})) {
+      name.value = preferences.name;
+      name.blur();
+      showStatus('设置已保存到这台设备');
+    }
+  });
   name.addEventListener('keydown', event => {
     if (event.key === 'Escape') {
       name.value = preferences.name;
